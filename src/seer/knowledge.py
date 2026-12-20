@@ -1,0 +1,101 @@
+"""The lesson store, with a plain keyword search that works the same on SQLite and Postgres.
+
+Search scores each lesson by how often the query's words appear in its title (x3), tags (x2) and body, and can be
+narrowed to lessons about given Lattice entities. Embeddings are a planned plug-in (see docs/project/index.md).
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from relay import new_id
+
+from .db import Database, dumps, iso, loads, now, parse_time
+from .models import Lesson
+
+DDL = """
+CREATE TABLE IF NOT EXISTS seer_lessons (
+  id       TEXT PRIMARY KEY,
+  title    TEXT NOT NULL,
+  body     TEXT NOT NULL,
+  tags     TEXT NOT NULL,
+  entities TEXT NOT NULL,
+  source   TEXT,
+  created  TEXT NOT NULL,
+  updated  TEXT NOT NULL
+)
+"""
+
+_WORD = re.compile(r"[a-z0-9]{3,}")
+_STOP = {"the", "and", "for", "with", "that", "this", "what", "why", "how", "was", "are", "from", "when", "has"}
+
+
+def words(text: str) -> list[str]:
+    return [w for w in _WORD.findall(text.lower()) if w not in _STOP]
+
+
+def _lesson(r: dict[str, Any]) -> Lesson:
+    return Lesson(id=r["id"], title=r["title"], body=r["body"], tags=loads(r["tags"]), entities=loads(r["entities"]),
+                  source=r["source"], created=parse_time(r["created"]) or now(), updated=parse_time(r["updated"]) or now())
+
+
+class Knowledge:
+    def __init__(self, db: Database) -> None:
+        self.db = db
+        db.script(DDL)
+
+    def add(self, title: str, body: str, *, tags: list[str] | None = None, entities: list[str] | None = None,
+            source: str | None = None) -> Lesson:
+        t = now()
+        lesson = Lesson(id=f"lsn_{new_id()}", title=title, body=body, tags=list(tags or []),
+                        entities=list(entities or []), source=source, created=t, updated=t)
+        self.db.execute("INSERT INTO seer_lessons (id, title, body, tags, entities, source, created, updated) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        (lesson.id, title, body, dumps(lesson.tags), dumps(lesson.entities), source, iso(t), iso(t)))
+        return lesson
+
+    def get(self, lesson_id: str) -> Lesson:
+        r = self.db.one("SELECT * FROM seer_lessons WHERE id = ?", (lesson_id,))
+        if r is None:
+            raise LookupError(f"no lesson {lesson_id!r}")
+        return _lesson(r)
+
+    def update(self, lesson_id: str, **fields: Any) -> Lesson:
+        lesson = self.get(lesson_id)
+        data = lesson.model_dump() | {k: v for k, v in fields.items() if v is not None} | {"updated": now()}
+        new = Lesson.model_validate(data)
+        self.db.execute("UPDATE seer_lessons SET title = ?, body = ?, tags = ?, entities = ?, source = ?, updated = ? "
+                        "WHERE id = ?", (new.title, new.body, dumps(new.tags), dumps(new.entities), new.source,
+                                         iso(new.updated), lesson_id))
+        return new
+
+    def delete(self, lesson_id: str) -> None:
+        if not self.db.execute("DELETE FROM seer_lessons WHERE id = ?", (lesson_id,)):
+            raise LookupError(f"no lesson {lesson_id!r}")
+
+    def all(self, limit: int = 200) -> list[Lesson]:
+        return [_lesson(r) for r in self.db.query("SELECT * FROM seer_lessons ORDER BY updated DESC LIMIT ?", (limit,))]
+
+    def search(self, query: str, *, entities: list[str] | None = None, limit: int = 5) -> list[Lesson]:
+        """Lessons that share words with ``query``, best first. Lessons about ``entities`` rank first."""
+        terms = words(query)
+        ents = set(entities or [])
+        if not terms and not ents:
+            return []
+        clauses, args = [], []
+        for term in terms:
+            clauses.append("(LOWER(title) LIKE ? OR LOWER(body) LIKE ? OR LOWER(tags) LIKE ?)")
+            args += [f"%{term}%"] * 3
+        for e in ents:
+            clauses.append("entities LIKE ?")
+            args.append(f'%"{e}"%')
+        rows = self.db.query(f"SELECT * FROM seer_lessons WHERE {' OR '.join(clauses)}", args)
+        scored = []
+        for lesson in map(_lesson, rows):
+            title, body, tags = lesson.title.lower(), lesson.body.lower(), " ".join(lesson.tags).lower()
+            score = sum(3 * title.count(t) + 2 * tags.count(t) + body.count(t) for t in terms)
+            score += 10 * len(ents & set(lesson.entities))
+            scored.append((score, lesson.updated, lesson))
+        scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        return [lesson for score, _, lesson in scored[:limit] if score > 0]

@@ -1,0 +1,121 @@
+"""``SeerService``: answer questions from lessons and a model, and keep the lessons. Shared by API, MCP and CLI.
+
+Seer keeps its own lessons and answers. Everything else it learns by asking the piece that owns it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+from typing import Any
+
+from relay import new_id
+
+from .bus import Bus, Outbox
+from .config import Config
+from .db import Database, dumps, iso, loads, now
+from .knowledge import Knowledge
+from .models import Answer, Lesson
+from .providers import Provider, build_provider
+
+DDL = """
+CREATE TABLE IF NOT EXISTS seer_answers (
+  id       TEXT PRIMARY KEY,
+  question TEXT NOT NULL,
+  body     TEXT NOT NULL,
+  case_id  TEXT,
+  at       TEXT NOT NULL
+)
+"""
+
+
+class SeerService:
+    def __init__(self, cfg: Config, db: Database, bus: Bus, provider: Provider | None = None) -> None:
+        self.cfg = cfg
+        self.db = db
+        self.bus = bus
+        db.script(DDL)
+        self.knowledge = Knowledge(db)
+        self.outbox = Outbox(db, bus, domain="agents")
+        self.provider = provider or build_provider(cfg.provider)
+        self._tasks: list[asyncio.Task[None]] = []
+
+    async def start(self) -> None:
+        self._tasks.append(asyncio.create_task(self.connect(), name="seer-connect"))
+        if self.cfg.dispatch.url:
+            from .worker import DispatchWorker
+
+            self._tasks.append(asyncio.create_task(DispatchWorker(self).run(), name="seer-worker"))
+
+    async def connect(self) -> None:
+        await self.bus.start()
+        self.outbox.start()
+
+    async def stop(self) -> None:
+        for t in self._tasks:
+            t.cancel()
+        for t in self._tasks:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await t
+        await self.outbox.stop()
+        await self.bus.close()
+
+    def info(self) -> dict[str, Any]:
+        return {"site": self.cfg.site, "relay": self.cfg.relay.enabled, "connected": self.bus.connected,
+                "provider": self.provider.name, "lessons": len(self.knowledge.all(10_000)),
+                "dispatch": self.cfg.dispatch.url is not None, "unsent_events": self.outbox.unsent()}
+
+    # -- lessons ---------------------------------------------------------------------------------------------
+    def add_lesson(self, title: str, body: str, *, tags: list[str] | None = None, entities: list[str] | None = None,
+                   source: str | None = None, actor: str = "api") -> Lesson:
+        with self.db.transaction():
+            lesson = self.knowledge.add(title, body, tags=tags, entities=entities, source=source)
+            self.outbox.record("lesson.added", lesson.id, {"lesson_id": lesson.id, "title": title, "tags": lesson.tags,
+                                                           "source": source}, entities=lesson.entities, actor=actor)
+        return lesson
+
+    def update_lesson(self, lesson_id: str, actor: str = "api", **fields: Any) -> Lesson:
+        with self.db.transaction():
+            lesson = self.knowledge.update(lesson_id, **fields)
+            self.outbox.record("lesson.updated", lesson.id, {"lesson_id": lesson.id, "title": lesson.title},
+                               entities=lesson.entities, actor=actor)
+        return lesson
+
+    def delete_lesson(self, lesson_id: str, actor: str = "api") -> None:
+        with self.db.transaction():
+            lesson = self.knowledge.get(lesson_id)
+            self.knowledge.delete(lesson_id)
+            self.outbox.record("lesson.removed", lesson_id, {"lesson_id": lesson_id}, entities=lesson.entities,
+                               actor=actor)
+
+    # -- answers ---------------------------------------------------------------------------------------------
+    async def ask(self, question: str, *, entities: list[str] | None = None, context: dict[str, Any] | None = None,
+                  case_id: str | None = None, asked_by: str = "api", correlation: str | None = None) -> Answer:
+        """Find the lessons that bear on the question, ask the provider, and keep the answer."""
+        lessons = self.knowledge.search(question, entities=entities, limit=self.cfg.lessons_per_answer)
+        reply = await self.provider.answer(question, lessons, dict(context or {}))
+        ans = Answer(id=f"ans_{new_id()}", question=question, text=reply.text, lessons=reply.cited,
+                     entities=list(entities or []), case_id=case_id, model=reply.model, usage=reply.usage,
+                     asked_by=asked_by, at=now())
+        with self.db.transaction():
+            self.db.execute("INSERT INTO seer_answers (id, question, body, case_id, at) VALUES (?, ?, ?, ?, ?)",
+                            (ans.id, question, dumps(ans.model_dump(mode="json")), case_id, iso(ans.at)))
+            self.outbox.record("answer.given", ans.id, {"answer_id": ans.id, "question": question, "lessons": ans.lessons,
+                                                        "case_id": case_id, "model": ans.model},
+                               entities=ans.entities, correlation=correlation, actor=asked_by)
+        return ans
+
+    def answers(self, case_id: str | None = None, limit: int = 50) -> list[Answer]:
+        if case_id:
+            rows = self.db.query("SELECT body FROM seer_answers WHERE case_id = ? ORDER BY at DESC LIMIT ?", (case_id, limit))
+        else:
+            rows = self.db.query("SELECT body FROM seer_answers ORDER BY at DESC LIMIT ?", (limit,))
+        return [Answer.model_validate(loads(r["body"])) for r in rows]
+
+    def answer(self, answer_id: str) -> Answer:
+        r = self.db.one("SELECT body FROM seer_answers WHERE id = ?", (answer_id,))
+        if r is None:
+            raise LookupError(f"no answer {answer_id!r}")
+        return Answer.model_validate(loads(r["body"]))
+
+

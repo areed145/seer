@@ -1,0 +1,23 @@
+# Configuration
+
+One YAML file per node (`-c` or `$SEER_CONFIG`), then `SEER_*` environment variables.
+`examples/seer.local.yaml` is a complete example.
+
+```yaml
+site: lake
+store: "postgresql://seer@db/seer"       # or sqlite:///path
+relay: {enabled: true, kinds: [kinds/]}
+http: {port: 8104, token: "..."}
+
+provider: {type: anthropic, model: claude-opus-5-5, effort: high, max_tokens: 16000, fallbacks: true}
+lessons_per_answer: 5
+dispatch: {url: "http://dispatch.local:8100", token: "...", agent: seer, poll: 15s}
+```
+
+| Variable | Sets |
+|---|---|
+| `SEER_CONFIG` | The config file |
+| `SEER_SITE`, `SEER_STORE`, `SEER_PORT` | `site`, `store`, `http.port` |
+| `SEER_TOKEN` | `http.token`, the bearer token for the API |
+| `SEER_NATS_URL` | `nats.servers`, and turns `relay.enabled` on |
+| `ANTHROPIC_API_KEY` | The Anthropic provider's key, if not signed in with `ant auth login` |

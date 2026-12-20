@@ -1,0 +1,18 @@
+# How it works
+
+```mermaid
+flowchart LR
+  Q[Question<br/><small>person, agent, Dispatch task</small>] --> S[Search lessons<br/><small>words + entities</small>]
+  S --> P[Provider<br/><small>Claude or echo</small>]
+  P --> A[Answer<br/><small>cites lessons</small>]
+  A --> R[(Relay<br/>agents.site.answer.given)]
+  D[(Dispatch<br/>agent:seer queue)] -- claim --> W[Worker] --> Q
+  A -- complete task --> D
+  C[A closed case] -. add_lesson .-> L[(Lessons)]
+  L --> S
+```
+
+- [Principle and scope](scope.md)
+- [Lessons](lessons.md): what Seer remembers and how it finds it.
+- [Answers and providers](answers.md): how an answer is made, and the model behind it.
+- [Agent steps in Dispatch](dispatch.md): Seer as a worker in a process.
