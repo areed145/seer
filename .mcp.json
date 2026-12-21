@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "seer": {
+      "type": "stdio",
+      "command": "${CLAUDE_PROJECT_DIR:-.}/.venv/bin/seer",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}

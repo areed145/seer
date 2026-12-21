@@ -12,3 +12,5 @@ site/
 !deploy/*.env.example
 seer.db
 seer.db-*
+.nats/
+.claude/settings.local.json
