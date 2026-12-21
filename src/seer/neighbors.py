@@ -1,0 +1,214 @@
+"""Tools over the other pieces: their MCP servers, as tools Seer's model can call while it answers.
+
+Each neighbor in ``neighbors:`` is one MCP server (Lattice, Sigint, Relay, Dispatch, Helm or any other). Seer offers
+the model only the tools a neighbor's ``tools`` list names; without a list, only the tools the server marks read-only.
+Tool names reach the model as ``<neighbor>__<tool>``.
+
+Seer never acts on equipment, so Helm's ``request_command`` is guarded here and not left to the prompt: before it is
+sent, Seer previews the same command and sends the request only if the preview is allowed and the policy needs at
+least one person's approval. A command that would run at once without a person is refused and the model is told why.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from pydantic import Field
+
+from .settings import Model
+
+log = logging.getLogger("seer.neighbors")
+
+SEP = "__"
+REQUEST = "request_command"
+PREVIEW = "preview"
+MAX_RESULT_CHARS = 20_000
+
+
+class Neighbor(Model):
+    """One MCP server Seer may read through. ``url`` is its streamable HTTP endpoint, such as http://nuc:8101/mcp."""
+
+    name: str = Field(pattern=r"^[a-z][a-z0-9_-]*$")
+    url: str
+    token: str | None = None
+    tools: list[str] | None = Field(None, description="Tools Seer may call; unset means the server's read-only tools")
+    timeout: float = 30.0
+
+
+@dataclass
+class ToolCall:
+    """One tool call, kept on the answer so a person can see what Seer looked at and asked for."""
+
+    tool: str
+    args: dict[str, Any]
+    ok: bool
+    seconds: float
+    note: str | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"tool": self.tool, "args": self.args, "ok": self.ok, "seconds": self.seconds}
+        if self.note:
+            d["note"] = self.note
+        return d
+
+
+@dataclass
+class _Server:
+    neighbor: Neighbor
+    client: Any
+    tools: dict[str, Any] = field(default_factory=dict)
+
+
+def _schema(tool: Any) -> dict[str, Any]:
+    s = getattr(tool, "input_schema", None)
+    if s is None:
+        s = getattr(tool, "inputSchema", None)
+    return dict(s or {"type": "object", "properties": {}})
+
+
+def _read_only(tool: Any) -> bool:
+    ann = getattr(tool, "annotations", None)
+    if ann is None:
+        return False
+    flag = getattr(ann, "read_only_hint", None)
+    if flag is None:
+        flag = getattr(ann, "readOnlyHint", None)
+    return bool(flag)
+
+
+def _text(result: Any) -> str:
+    data = getattr(result, "structured_content", None)
+    if data is not None:
+        text = json.dumps(data, default=str)
+    else:
+        text = "\n".join(getattr(c, "text", "") for c in getattr(result, "content", []) or [] if hasattr(c, "text"))
+    if len(text) > MAX_RESULT_CHARS:
+        text = text[:MAX_RESULT_CHARS] + f"\n[cut: the result was {len(text)} characters]"
+    return text
+
+
+def _data(result: Any) -> Any:
+    data = getattr(result, "data", None)
+    if data is None:
+        data = getattr(result, "structured_content", None)
+    if data is None:
+        with contextlib.suppress(ValueError, TypeError):
+            data = json.loads(_text(result))
+    return data
+
+
+class Toolbox:
+    """The neighbors' MCP tools, connected on first use and kept open until :meth:`close`.
+
+    ``transports`` maps a neighbor name to anything ``fastmcp.Client`` accepts in place of its URL (tests pass an
+    in-process server).
+    """
+
+    def __init__(self, neighbors: list[Neighbor], *, transports: dict[str, Any] | None = None) -> None:
+        self.neighbors = neighbors
+        self.transports = transports or {}
+        self._servers: dict[str, _Server] = {}
+        self._stack: contextlib.AsyncExitStack | None = None
+        self._lock = asyncio.Lock()
+        self.unreachable: dict[str, str] = {}
+
+    def __bool__(self) -> bool:
+        return bool(self.neighbors)
+
+    async def open(self) -> None:
+        async with self._lock:
+            if self._stack is not None:
+                return
+            from fastmcp import Client
+
+            self._stack = contextlib.AsyncExitStack()
+            for n in self.neighbors:
+                transport = self.transports.get(n.name, n.url)
+                kw: dict[str, Any] = {"timeout": n.timeout}
+                if n.token and isinstance(transport, str):
+                    kw["auth"] = n.token
+                try:
+                    client = await self._stack.enter_async_context(Client(transport, **kw))
+                    listed = await client.list_tools()
+                except Exception as e:  # one neighbor down must not stop Seer answering
+                    log.warning("neighbor %s at %s is unreachable: %s", n.name, n.url, e)
+                    self.unreachable[n.name] = str(e)[:300]
+                    continue
+                allowed = set(n.tools) if n.tools is not None else None
+                tools = {t.name: t for t in listed if (t.name in allowed if allowed is not None else _read_only(t))}
+                if allowed is not None and (missing := allowed - tools.keys()):
+                    log.warning("neighbor %s has no tool(s) %s", n.name, ", ".join(sorted(missing)))
+                self._servers[n.name] = _Server(n, client, tools)
+                self.unreachable.pop(n.name, None)
+
+    async def close(self) -> None:
+        async with self._lock:
+            if self._stack is not None:
+                with contextlib.suppress(Exception):
+                    await self._stack.aclose()
+            self._stack, self._servers = None, {}
+
+    async def specs(self) -> list[dict[str, Any]]:
+        """Tool definitions for the Messages API, in a stable order so the prompt cache holds."""
+        await self.open()
+        out: list[dict[str, Any]] = []
+        for name in sorted(self._servers):
+            server = self._servers[name]
+            for tname in sorted(server.tools):
+                t = server.tools[tname]
+                desc = (t.description or "").strip() or tname
+                if tname == REQUEST:
+                    desc += (" Seer previews the command first and only asks when a person must approve it; a command "
+                             "that would run without approval is refused.")
+                out.append({"name": f"{name}{SEP}{tname}", "description": f"[{name}] {desc}",
+                            "input_schema": _schema(t)})
+        return out
+
+    async def call(self, name: str, args: dict[str, Any], *, context: dict[str, Any] | None = None) -> tuple[str, ToolCall]:
+        """Run one tool. Returns the text the model sees and the record kept on the answer. Never raises."""
+        started = time.perf_counter()
+        neighbor, _, tool = name.partition(SEP)
+        server = self._servers.get(neighbor)
+
+        def done(text: str, ok: bool, note: str | None = None) -> tuple[str, ToolCall]:
+            return text, ToolCall(name, args, ok, round(time.perf_counter() - started, 3), note)
+
+        if server is None or tool not in server.tools:
+            return done(f"Seer has no tool named {name!r}.", False, "unknown tool")
+        try:
+            if tool == REQUEST:
+                if refusal := await self._gate(server, args):
+                    return done(refusal, False, "refused: would not wait for a person's approval")
+                args = {**args, "requested_by": "agent:seer"}
+                if context and context.get("case_id") and "case_id" in _schema(server.tools[REQUEST]).get("properties", {}):
+                    args.setdefault("case_id", context["case_id"])
+            result = await server.client.call_tool(tool, args, raise_on_error=False)
+        except Exception as e:
+            return done(f"{name} failed: {e}", False, "error")
+        if getattr(result, "is_error", False):
+            return done(_text(result) or f"{name} failed", False, "error")
+        return done(_text(result), True)
+
+    async def _gate(self, server: _Server, args: dict[str, Any]) -> str | None:
+        """Why a command request must not be sent, or None when a person will have to approve it."""
+        if PREVIEW not in server.tools:
+            return (f"Seer only requests a command after previewing it, and {server.neighbor.name} offers Seer no "
+                    f"{PREVIEW} tool. Describe the change instead; a person can request it.")
+        props = _schema(server.tools[PREVIEW]).get("properties", {})
+        p = await server.client.call_tool(PREVIEW, {k: v for k, v in args.items() if k in props}, raise_on_error=False)
+        data = _data(p)
+        if getattr(p, "is_error", False) or not isinstance(data, dict):
+            return f"The preview of this command failed, so Seer did not request it: {_text(p)[:500]}"
+        if not data.get("allowed", False):
+            return f"The preview says this command is not allowed, so Seer did not request it: {data.get('reasons')}"
+        if not isinstance(data.get("approvals_needed"), int) or data["approvals_needed"] < 1:
+            return ("This command's policy needs no person's approval, so it would run as soon as it was requested. "
+                    "Seer never acts on equipment, so it did not request it. Recommend the change in your answer "
+                    "and say a person must request it.")
+        return None

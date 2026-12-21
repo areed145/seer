@@ -14,7 +14,7 @@ Dispatch. This page is the handover.
 | Dispatch worker for `agent:seer` tasks | Built, tested against a fake Dispatch |
 | Outbox to Relay as `agents.<site>.*` | Built, tested over a real NATS |
 | HTTP API, MCP server, CLI, console | Built; console is a read-only first cut |
-| Tools over the other pieces (Lattice, Sigint, Dispatch, Helm MCP) | Not started |
+| Tools over the other pieces: a tool loop over their MCP servers (`neighbors:`), Helm requests gated on approval | Built, tested against in-process MCP servers and a scripted model |
 | Running at the houses | Not started |
 
 ## Decisions already made
@@ -28,9 +28,9 @@ Dispatch. This page is the handover.
 
 ## Next steps
 
-1. **Tools over every piece:** give the Anthropic provider a tool loop over the MCP servers of Lattice, Sigint,
-   Relay, Dispatch and Helm (read tools, plus Helm's `preview` and `request_command`), configured as `neighbors:`.
-   Fuzer's orchestrator and specialists are the model to learn from.
+1. **Try the tool loop against the real pieces:** Lattice has no MCP server yet, so it can't be a neighbor until it
+   gets one. Fuzer's specialists (one sub-agent per area, reporting to an orchestrator) are the next step if one
+   loop's context gets too full.
 2. **Lessons from cases:** when a Dispatch case closes, propose a lesson from its history for a person to accept.
 3. **Better retrieval:** an embeddings plug-in beside keyword search; Fuzer's readers for documents.
 4. **Evals:** port Fuzer's assistant evals so a provider or prompt change is measured before it ships.
@@ -38,5 +38,8 @@ Dispatch. This page is the handover.
 
 ## Open questions
 
+- Should Helm itself hold every command an agent requests for a person, whatever the policy says? Seer checks
+  this before it asks (by previewing), but a check in Helm would also cover other agents and a policy changing
+  between the preview and the request.
 - Should answers be kept forever, or for a retention period like Relay's streams?
 - One Seer per site, or one at the hub reading every site through Relay?

@@ -1,4 +1,4 @@
-"""Seer's configuration: the node, its model provider, and the Dispatch queue it works."""
+"""Seer's configuration: the node, its model provider, the Dispatch queue it works, and the neighbors it reads."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from typing import Any
 
 from pydantic import Field
 
+from .neighbors import Neighbor
 from .settings import Model, NodeConfig, load
 
 
@@ -23,6 +24,7 @@ class Config(NodeConfig):
     provider: dict[str, Any] = Field(default_factory=lambda: {"type": "echo"})
     lessons_per_answer: int = Field(5, ge=0, le=50)
     dispatch: DispatchLink = Field(default_factory=DispatchLink)
+    neighbors: list[Neighbor] = Field(default_factory=list, description="MCP servers of the other pieces, as tools")
 
 
 def load_config(path: str | Path | None = None, **overrides: Any) -> Config:

@@ -16,6 +16,7 @@ from .config import Config
 from .db import Database, dumps, iso, loads, now
 from .knowledge import Knowledge
 from .models import Answer, Lesson
+from .neighbors import Toolbox
 from .providers import Provider, build_provider
 
 DDL = """
@@ -30,7 +31,8 @@ CREATE TABLE IF NOT EXISTS seer_answers (
 
 
 class SeerService:
-    def __init__(self, cfg: Config, db: Database, bus: Bus, provider: Provider | None = None) -> None:
+    def __init__(self, cfg: Config, db: Database, bus: Bus, provider: Provider | None = None,
+                 tools: Toolbox | None = None) -> None:
         self.cfg = cfg
         self.db = db
         self.bus = bus
@@ -38,6 +40,7 @@ class SeerService:
         self.knowledge = Knowledge(db)
         self.outbox = Outbox(db, bus, domain="agents")
         self.provider = provider or build_provider(cfg.provider)
+        self.tools = tools if tools is not None else Toolbox(cfg.neighbors)
         self._tasks: list[asyncio.Task[None]] = []
 
     async def start(self) -> None:
@@ -58,12 +61,14 @@ class SeerService:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await t
         await self.outbox.stop()
+        await self.tools.close()
         await self.bus.close()
 
     def info(self) -> dict[str, Any]:
         return {"site": self.cfg.site, "relay": self.cfg.relay.enabled, "connected": self.bus.connected,
                 "provider": self.provider.name, "lessons": len(self.knowledge.all(10_000)),
-                "dispatch": self.cfg.dispatch.url is not None, "unsent_events": self.outbox.unsent()}
+                "dispatch": self.cfg.dispatch.url is not None, "unsent_events": self.outbox.unsent(),
+                "neighbors": [n.name for n in self.cfg.neighbors], "unreachable": dict(self.tools.unreachable)}
 
     # -- lessons ---------------------------------------------------------------------------------------------
     def add_lesson(self, title: str, body: str, *, tags: list[str] | None = None, entities: list[str] | None = None,
@@ -93,15 +98,21 @@ class SeerService:
                   case_id: str | None = None, asked_by: str = "api", correlation: str | None = None) -> Answer:
         """Find the lessons that bear on the question, ask the provider, and keep the answer."""
         lessons = self.knowledge.search(question, entities=entities, limit=self.cfg.lessons_per_answer)
-        reply = await self.provider.answer(question, lessons, dict(context or {}))
+        ctx = dict(context or {})
+        if case_id:
+            ctx.setdefault("case_id", case_id)
+        if entities:
+            ctx.setdefault("entities", ", ".join(entities))
+        reply = await self.provider.answer(question, lessons, ctx, tools=self.tools or None)
         ans = Answer(id=f"ans_{new_id()}", question=question, text=reply.text, lessons=reply.cited,
                      entities=list(entities or []), case_id=case_id, model=reply.model, usage=reply.usage,
-                     asked_by=asked_by, at=now())
+                     steps=reply.steps, asked_by=asked_by, at=now())
         with self.db.transaction():
             self.db.execute("INSERT INTO seer_answers (id, question, body, case_id, at) VALUES (?, ?, ?, ?, ?)",
                             (ans.id, question, dumps(ans.model_dump(mode="json")), case_id, iso(ans.at)))
             self.outbox.record("answer.given", ans.id, {"answer_id": ans.id, "question": question, "lessons": ans.lessons,
-                                                        "case_id": case_id, "model": ans.model},
+                                                        "case_id": case_id, "model": ans.model,
+                                                        "tools": [x["tool"] for x in ans.steps]},
                                entities=ans.entities, correlation=correlation, actor=asked_by)
         return ans
 
