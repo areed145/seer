@@ -1,0 +1,32 @@
+# Roadmap
+
+Seer's work is tracked in Relay's [phase 6 milestone](https://github.com/areed145/relay/milestone/6), with the issues
+labeled `seer`. The [Ops OS roadmap](https://areed145.github.io/relay/ops-os/roadmap/) has the order of every phase.
+
+## Where things stand
+
+| Piece | State |
+|---|---|
+| Lessons: add, update, delete, keyword and entity search | Built, tested |
+| Answers with cited lessons, kept and published | Built, tested |
+| Providers: `echo`, `anthropic` (Claude Opus 5.5, adaptive thinking, refusal fallbacks) | Built; Anthropic tested against a fake client only |
+| Dispatch worker for `agent:seer` tasks | Built, tested against a fake Dispatch |
+| Outbox to Relay as `agents.<site>.*` | Built, tested over a real NATS |
+| HTTP API, MCP server, CLI, console | Built; console is a read-only first cut |
+| Tools over the other pieces: a tool loop over their MCP servers (`neighbors:`), Helm requests gated on approval | Built, tested against in-process MCP servers and a scripted model |
+| Running at the houses | Not started |
+
+## Next steps
+
+1. **The tool loop against the real pieces** ([relay#27](https://github.com/areed145/relay/issues/27)). Lattice has
+   no MCP server yet ([relay#26](https://github.com/areed145/relay/issues/26)), so it can't be a neighbor until it
+   gets one. Fuzer's specialists (one sub-agent per area, reporting to an orchestrator) are the next step if one
+   loop's context gets too full.
+2. **Lessons from cases** ([relay#28](https://github.com/areed145/relay/issues/28)): when a Dispatch case closes,
+   propose a lesson from its history for a person to accept.
+3. **Better retrieval** ([relay#29](https://github.com/areed145/relay/issues/29)): an embeddings plug-in beside
+   keyword search; Fuzer's readers for documents.
+4. **Evals** ([relay#30](https://github.com/areed145/relay/issues/30)): port Fuzer's assistant evals so a provider or
+   prompt change is measured before it ships.
+5. **Run at home** ([relay#31](https://github.com/areed145/relay/issues/31)): Seer beside Dispatch on the lake NUC,
+   working a `diagnose` step on Sigint alert cases.

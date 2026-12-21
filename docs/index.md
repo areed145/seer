@@ -15,7 +15,7 @@
 **Seer owns reasoning over the other pieces, and memory of lessons.** **It owns nothing about any state the other
 pieces own.**
 
-[The guiding principle and what's in scope](how-it-works/scope.md)
+[The guiding principle and what's in scope](explanation/scope.md)
 
 </div>
 
@@ -35,7 +35,7 @@ reads everything else from the piece that owns it. It never acts on equipment.
 
     What was learned, tagged, tied to Lattice entities and to the case it came from, and searchable.
 
-    [Lessons](how-it-works/lessons.md)
+    [Lessons](explanation/lessons.md)
 
 -   :material-message-question-outline: **Answers that cite**
 
@@ -43,7 +43,7 @@ reads everything else from the piece that owns it. It never acts on equipment.
 
     The lessons that bear on a question go to the model; the answer cites the ones it used.
 
-    [Answers and providers](how-it-works/answers.md)
+    [Answers and providers](explanation/answers.md)
 
 -   :material-robot-outline: **Agent steps**
 
@@ -51,7 +51,7 @@ reads everything else from the piece that owns it. It never acts on equipment.
 
     Seer works Dispatch's `agent:seer` queue: claim, answer, complete, with the answer on the task.
 
-    [Agent steps in Dispatch](how-it-works/dispatch.md)
+    [Agent steps in Dispatch](explanation/dispatch.md)
 
 -   :material-power-plug-outline: **Providers as plug-ins**
 
@@ -59,7 +59,7 @@ reads everything else from the piece that owns it. It never acts on equipment.
 
     Claude through the Anthropic SDK, or `echo` for tests and running offline.
 
-    [Answers and providers](how-it-works/answers.md#providers)
+    [Answers and providers](explanation/answers.md#providers)
 
 </div>
 

@@ -17,11 +17,4 @@ the model to cite lessons by id, and keeps only ids that were really given. A re
 answer this question." With `neighbors:` configured it also works a tool loop over the other pieces' MCP servers;
 see [Tools over the other pieces](tools.md). `max_steps` (default 12) caps the tool turns.
 
-A provider type is a plug-in under `seer.providers`: a class with
-`async answer(question, lessons, context, *, tools=None) -> Reply`. `tools` is the neighbors' toolbox; a provider
-without tool use can ignore it.
-
-```toml
-[project.entry-points."seer.providers"]
-local = "seer_ollama:OllamaProvider"
-```
+A provider type is a plug-in under `seer.providers`; see [Add a provider](../how-to/add-a-provider.md).
