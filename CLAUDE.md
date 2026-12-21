@@ -11,6 +11,20 @@ providers, retrieval, and working agent tasks are in scope. Cases and tasks (Dis
 and writes to them only through their APIs. Seer stays domain-free: no plant, house or equipment knowledge in code;
 that lives in lessons and configuration.
 
+## Ops OS
+
+Seer is one of the seven pieces of Ops OS: Lattice (identity), Relay (messages), Sigint (behavior), Dispatch (work),
+Helm (control), Seer (reasoning and lessons) and Conn (one screen). The pieces talk over HTTP, MCP and Relay, never by
+importing each other's code. Lattice ids are the only keys they share.
+
+Seer reads each piece from its owner: cases and tasks from Dispatch, alerts from Sigint, entities from Lattice and
+messages from Relay. It works `agent:seer` tasks in Dispatch, suggests changes to equipment only as Helm requests a
+person approves, and publishes its answers on Relay as `agents.<site>.*`. Conn shows its answers and forwards a
+person's question.
+
+Keep the "Part of Ops OS" section in `README.md` and `docs/index.md` the same in all seven repos, apart from which row
+is this one.
+
 ## Conventions
 
 - Seer never acts on equipment. A suggested change is a Helm request that a person approves.

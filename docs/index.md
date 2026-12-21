@@ -1,5 +1,7 @@
 <div class="hero" markdown>
 
+<p class="hero-eyebrow"><a href="#ops-os">Part of Ops OS</a></p>
+
 ![Seer logo](assets/logo.svg){ .hero-logo }
 
 # Seer
@@ -68,3 +70,26 @@ pip install "seer-agents[all] @ git+https://github.com/areed145/seer"
 seer demo                                       # three lessons and a question, no model needed
 seer -c examples/seer.local.yaml serve          # API and console on http://localhost:8104
 ```
+
+## Part of Ops OS { #ops-os }
+
+Seer is one of the seven pieces of **Ops OS**, a small operating system of services where each piece owns one
+question:
+
+| Piece | Owns |
+|---|---|
+| [Lattice](https://areed145.github.io/lattice/) | What things exist, which records are the same thing, and how they connect |
+| [Relay](https://areed145.github.io/relay/) | Getting a message from whoever said it to whoever cares, reliably |
+| [Sigint](https://areed145.github.io/sigint/) | What's normal, what changed, why, and what comes next |
+| [Dispatch](https://areed145.github.io/dispatch/) | Who does what about it, and by when |
+| [Helm](https://areed145.github.io/helm/) | Changing the world safely, with approvals, interlocks, limits and a record of every command |
+| **Seer** (this one) | Reasoning over the other pieces, and memory of lessons |
+| [Conn](https://areed145.github.io/conn/) | One screen over all of it |
+
+The pieces talk over HTTP, MCP and Relay, never by importing each other's code. Lattice ids are the only keys they
+share.
+
+Seer reads each piece from its owner: cases and tasks from Dispatch, alerts from Sigint, entities from Lattice and
+messages from Relay. It works `agent:seer` tasks in Dispatch, suggests changes to equipment only as Helm requests a
+person approves, and publishes its answers on Relay as `agents.<site>.*`. Conn shows its answers and forwards a
+person's question.
