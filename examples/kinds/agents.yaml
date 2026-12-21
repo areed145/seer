@@ -15,4 +15,4 @@ kinds:
   - kind: agents.answer.given
     description: Seer answered a question
     versions:
-      1: {type: object, required: [answer_id, question, model], properties: {answer_id: {type: string}, question: {type: string}, lessons: {type: array}, case_id: {type: [string, "null"]}, model: {type: string}}}
+      1: {type: object, required: [answer_id, question, model], properties: {answer_id: {type: string}, question: {type: string}, lessons: {type: array}, case_id: {type: [string, "null"]}, model: {type: string}, tools: {type: array, items: {type: string}}}}

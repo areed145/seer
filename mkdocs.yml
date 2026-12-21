@@ -74,6 +74,7 @@ nav:
       - Principle and scope: how-it-works/scope.md
       - Lessons: how-it-works/lessons.md
       - Answers and providers: how-it-works/answers.md
+      - Tools over the other pieces: how-it-works/tools.md
       - Agent steps in Dispatch: how-it-works/dispatch.md
   - Reference:
       - reference/index.md

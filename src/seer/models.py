@@ -30,5 +30,6 @@ class Answer(BaseModel):
     case_id: str | None = None
     model: str
     usage: dict[str, Any] = Field(default_factory=dict)
+    steps: list[dict[str, Any]] = Field(default_factory=list, description="Tool calls made on the other pieces")
     asked_by: str
     at: datetime

@@ -6,18 +6,35 @@ Seer ships ``echo``, which answers from the lessons alone with no model (for tes
 
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from .models import Lesson
 from .plugins import load
+
+if TYPE_CHECKING:
+    from .neighbors import Toolbox
 
 SYSTEM = """You are Seer, the reasoning layer of an operations center that runs equipment at homes and industrial
 sites. You answer questions from the people and services that run it. You are given lessons that were learned
 before; cite each lesson you rely on by its id in square brackets, like [lsn_01ABC]. Say plainly when the lessons
 don't cover the question. You never act on equipment: if something should change, say what and why, and say that the
 change must go through Helm with a person's approval. Keep answers short and specific."""
+
+TOOLS = """You can call tools on the other pieces of the operations center, named <piece>__<tool>. Look things up
+rather than guessing: what an entity is and what it connects to (Lattice), what a detector or forecast says (Sigint),
+the case and its history (Dispatch), recent messages (Relay), and commands and their policies (Helm). Call tools that
+don't depend on each other together. Every fact from a tool names where it came from (the tool, and the id of the
+record or entity). Say what you could not find.
+
+If something should change on equipment, preview it with Helm first. Request a command only when the preview is
+allowed and needs a person's approval, give the reason in a sentence a person can check, and say in your answer that
+it waits for their approval. Never say a change was made.
+
+Your answer is kept on a record that nobody can reply to: lead with the answer, then the evidence, then two to four
+checks or decisions for the person responsible. Never offer to do more or ask a question."""
 
 
 @dataclass
@@ -26,12 +43,16 @@ class Reply:
     model: str
     cited: list[str] = field(default_factory=list)
     usage: dict[str, Any] = field(default_factory=dict)
+    steps: list[dict[str, Any]] = field(default_factory=list)
 
 
 class Provider(Protocol):
+    """A model behind Seer's answers. ``tools`` is the neighbors' MCP tools; a provider may ignore it."""
+
     name: str
 
-    async def answer(self, question: str, lessons: list[Lesson], context: dict[str, Any]) -> Reply: ...
+    async def answer(self, question: str, lessons: list[Lesson], context: dict[str, Any], *,
+                     tools: Toolbox | None = None) -> Reply: ...
 
 
 def cited_ids(text: str, lessons: list[Lesson]) -> list[str]:
@@ -59,7 +80,8 @@ class EchoProvider:
     def __init__(self, **_: Any) -> None:
         pass
 
-    async def answer(self, question: str, lessons: list[Lesson], context: dict[str, Any]) -> Reply:
+    async def answer(self, question: str, lessons: list[Lesson], context: dict[str, Any], *,
+                     tools: Toolbox | None = None) -> Reply:
         if not lessons:
             return Reply("No lessons match this question yet.", "echo")
         lines = [f"{len(lessons)} lesson(s) may help:"] + [f"- [{x.id}] {x.title}" for x in lessons]
@@ -69,17 +91,20 @@ class EchoProvider:
 class AnthropicProvider:
     """Claude through the Anthropic SDK. Credentials come from ``ANTHROPIC_API_KEY`` or ``ant auth login``.
 
-    Adaptive thinking, an explicit effort, and server-side refusal fallbacks are on by default.
+    Adaptive thinking, an explicit effort, and server-side refusal fallbacks are on by default. With neighbors
+    configured, Claude works a tool loop over their MCP tools: at most ``max_steps`` model turns that call tools, then
+    one last turn that must answer. Each tool call is kept on the answer.
     """
 
     name = "anthropic"
 
     def __init__(self, model: str = "claude-opus-5-5", effort: str = "high", max_tokens: int = 16000,
-                 fallbacks: bool = True, client: Any = None) -> None:
+                 fallbacks: bool = True, max_steps: int = 12, client: Any = None) -> None:
         self.model = model
         self.effort = effort
         self.max_tokens = max_tokens
         self.fallbacks = fallbacks
+        self.max_steps = max_steps
         self._client = client
 
     def _get_client(self) -> Any:
@@ -89,20 +114,51 @@ class AnthropicProvider:
             self._client = AsyncAnthropic()
         return self._client
 
-    async def answer(self, question: str, lessons: list[Lesson], context: dict[str, Any]) -> Reply:
+    async def answer(self, question: str, lessons: list[Lesson], context: dict[str, Any], *,
+                     tools: Toolbox | None = None) -> Reply:
+        specs = await tools.specs() if tools else []
         kw: dict[str, Any] = {
-            "model": self.model, "max_tokens": self.max_tokens, "system": SYSTEM,
+            "model": self.model, "max_tokens": self.max_tokens, "system": SYSTEM + ("\n\n" + TOOLS if specs else ""),
             "thinking": {"type": "adaptive"}, "output_config": {"effort": self.effort},
-            "messages": [{"role": "user", "content": prompt(question, lessons, context)}],
+            "cache_control": {"type": "ephemeral"},
         }
+        if specs:
+            kw["tools"] = specs
         if self.fallbacks:
             kw |= {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
-        msg = await self._get_client().beta.messages.create(**kw)
-        if msg.stop_reason == "refusal":
-            return Reply("Seer could not answer this question.", msg.model, [], {"stop_reason": "refusal"})
-        text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text").strip()
-        usage = {"input_tokens": msg.usage.input_tokens, "output_tokens": msg.usage.output_tokens}
-        return Reply(text, msg.model, cited_ids(text, lessons), usage)
+        messages: list[dict[str, Any]] = [{"role": "user", "content": prompt(question, lessons, context)}]
+        steps: list[dict[str, Any]] = []
+        usage = {"input_tokens": 0, "output_tokens": 0}
+        client = self._get_client()
+        turn = 0
+        while True:
+            last = turn >= self.max_steps
+            extra = {"tool_choice": {"type": "none"}} if last and specs else {}
+            msg = await client.beta.messages.create(**kw, **extra, messages=list(messages))
+            usage["input_tokens"] += msg.usage.input_tokens
+            usage["output_tokens"] += msg.usage.output_tokens
+            if msg.stop_reason == "refusal":
+                return Reply("Seer could not answer this question.", msg.model, [], usage | {"stop_reason": "refusal"},
+                             steps)
+            calls = [b for b in msg.content if getattr(b, "type", "") == "tool_use"]
+            if msg.stop_reason != "tool_use" or not calls or tools is None or last:
+                text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text").strip()
+                if msg.stop_reason == "max_tokens":
+                    text = (text + "\n\n[This answer was cut off at the length limit.]").strip()
+                if not text:
+                    text = "Seer could not finish an answer to this question."
+                return Reply(text, msg.model, cited_ids(text, lessons), usage | {"turns": turn + 1}, steps)
+            messages.append({"role": "assistant", "content": msg.content})
+            ran = await asyncio.gather(*(tools.call(b.name, dict(b.input or {}), context=context) for b in calls))
+            results: list[dict[str, Any]] = []
+            for block, (text, record) in zip(calls, ran, strict=True):
+                steps.append(record.as_dict())
+                results.append({"type": "tool_result", "tool_use_id": block.id, "content": text or "(empty)",
+                                **({} if record.ok else {"is_error": True})})
+            if turn + 1 >= self.max_steps:
+                results.append({"type": "text", "text": "That was the last tool turn: answer now from what you have."})
+            messages.append({"role": "user", "content": results})
+            turn += 1
 
 
 def build_provider(raw: dict[str, Any]) -> Provider:

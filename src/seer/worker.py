@@ -46,7 +46,8 @@ class DispatchWorker:
             ans = await self.svc.ask(task["title"], entities=case.get("entities", []), case_id=case["id"],
                                      context={"case": case["title"], "step": task["step"], **case.get("data", {})},
                                      asked_by=self.me, correlation=case.get("correlation"))
-            result = {"answer": ans.text, "answer_id": ans.id, "lessons": ans.lessons}
+            result = {"answer": ans.text, "answer_id": ans.id, "lessons": ans.lessons,
+                      "tools": [x["tool"] for x in ans.steps]}
             c = await self.http.post(f"/tasks/{task['id']}/complete", json={"by": self.me, "result": result})
             if c.status_code >= 400:
                 log.warning("Dispatch refused the answer to %s: %s", task["id"], c.text[:300])

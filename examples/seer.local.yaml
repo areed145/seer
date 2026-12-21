@@ -10,3 +10,14 @@ lessons_per_answer: 5
 
 # Work Dispatch tasks sent to agent:seer (off until url is set):
 # dispatch: {url: "http://localhost:8100", token: "${DISPATCH_TOKEN}", agent: seer, poll: 15s}
+
+# The other pieces' MCP servers, as tools for the anthropic provider (read tools, plus Helm's preview and
+# request_command; a request is only sent when a person must approve it). Unset `tools` means read-only tools only.
+# neighbors:
+#   - {name: dispatch, url: "http://localhost:8101/mcp", tools: [list_processes, get_case, open_cases, my_work]}
+#   - {name: helm, url: "http://localhost:8103/mcp", tools: [policies, preview, request_command, get_command, pending_commands]}
+#   - {name: relay, url: "http://localhost:8097/mcp", tools: [info, list_kinds, get_kind, recent_messages, streams, dead_letters]}
+#   - name: sigint
+#     url: "http://localhost:8001/mcp"
+#     tools: [list_detectors, monitor_info, profile_data, detect_anomalies, forecast_setpoint, assess_control_loop,
+#             infer_running_condition, remaining_life, analyze_alarm_floods]

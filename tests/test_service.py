@@ -56,7 +56,7 @@ async def test_anthropic_provider_request_and_citations(svc: SeerService) -> Non
     assert kw["model"] == "claude-opus-5-5" and kw["thinking"] == {"type": "adaptive"}
     assert kw["fallbacks"] == "default" and kw["betas"] == ["server-side-fallback-2026-07-01"]
     assert lesson.id in kw["messages"][0]["content"]
-    assert ans.lessons == [lesson.id] and ans.usage == {"input_tokens": 10, "output_tokens": 5}
+    assert ans.lessons == [lesson.id] and ans.usage == {"input_tokens": 10, "output_tokens": 5, "turns": 1}
 
 
 async def test_anthropic_refusal(svc: SeerService) -> None:

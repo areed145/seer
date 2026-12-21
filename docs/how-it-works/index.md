@@ -4,6 +4,7 @@
 flowchart LR
   Q[Question<br/><small>person, agent, Dispatch task</small>] --> S[Search lessons<br/><small>words + entities</small>]
   S --> P[Provider<br/><small>Claude or echo</small>]
+  P <-- MCP tools --> N[Lattice, Sigint, Dispatch,<br/>Relay, Helm]
   P --> A[Answer<br/><small>cites lessons</small>]
   A --> R[(Relay<br/>agents.site.answer.given)]
   D[(Dispatch<br/>agent:seer queue)] -- claim --> W[Worker] --> Q
@@ -15,4 +16,6 @@ flowchart LR
 - [Principle and scope](scope.md)
 - [Lessons](lessons.md): what Seer remembers and how it finds it.
 - [Answers and providers](answers.md): how an answer is made, and the model behind it.
+- [Tools over the other pieces](tools.md): how Seer reads the other pieces while it answers, and why a command
+  always waits for a person.
 - [Agent steps in Dispatch](dispatch.md): Seer as a worker in a process.
