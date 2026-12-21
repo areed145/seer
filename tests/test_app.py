@@ -1,0 +1,29 @@
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from seer.app import create_app
+from seer.bus import MemoryBus
+from seer.db import Database
+from seer.service import SeerService
+
+from .conftest import config
+
+H = {"Authorization": "Bearer t"}
+
+
+def test_api_round_trip() -> None:
+    cfg = config(http={"token": "t"})
+    with TestClient(create_app(cfg, SeerService(cfg, Database("memory"), MemoryBus()))) as c:
+        assert c.get("/healthz").json()["provider"] == "echo"
+        assert c.get("/lessons").status_code == 401
+        assert "<title>Seer</title>" in c.get("/").text
+        lid = c.post("/lessons", headers=H, json={"title": "Sump pump cycles", "body": "Float switch sticks.",
+                                                  "tags": ["pump"]}).json()["id"]
+        assert c.get("/lessons", headers=H, params={"q": "sump pump"}).json()[0]["id"] == lid
+        assert c.patch(f"/lessons/{lid}", headers=H, json={"title": "Sump pump short-cycles"}).json()["title"].endswith("cycles")
+        ans = c.post("/ask", headers=H, json={"question": "why does the sump pump cycle?"}).json()
+        assert ans["lessons"] == [lid]
+        assert c.get(f"/answers/{ans['id']}", headers=H).json()["question"].startswith("why")
+        assert c.delete(f"/lessons/{lid}", headers=H).status_code == 204
+        assert c.get(f"/lessons/{lid}", headers=H).status_code == 404

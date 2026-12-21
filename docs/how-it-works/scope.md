@@ -1,0 +1,32 @@
+# Principle and scope
+
+!!! abstract "The guiding principle"
+    **Seer owns reasoning over the other pieces, and memory of lessons.** **It owns nothing about any state the other
+    pieces own.**
+
+## Deciding where something goes
+
+Ask these in order. The first "yes" decides.
+
+1. **Is it what a thing is or how things connect?** Lattice. Seer asks Lattice.
+2. **Is it a judgment about behavior from data** (abnormal, a forecast)? Sigint. Seer can explain a Sigint alert;
+   it doesn't raise them.
+3. **Is it a case, a task, an owner or a due date?** Dispatch. Seer works tasks given to it and writes its answer on
+   the task.
+4. **Is it a change to equipment?** Helm. Seer may preview and request a command; a person approves it.
+5. **Is it getting a message there?** Relay.
+6. **Is it reasoning over what the pieces know, or remembering what was learned** (lessons, answers, retrieval,
+   providers)? **It belongs in Seer.**
+
+A shorter test: *if deleting Seer's database would lose it, it must be a lesson or an answer; anything else belongs
+to another piece.*
+
+## Outside Seer
+
+| Belongs elsewhere | Where |
+|---|---|
+| The asset hierarchy, which records are the same pump | Lattice |
+| Detecting that the boiler is behaving oddly | Sigint |
+| The case about the boiler, its tasks and SLA | Dispatch |
+| Closing the make-up valve | Helm, with a person's approval |
+| Readings over time | The time series store |

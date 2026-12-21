@@ -1,0 +1,44 @@
+"""MCP server: Seer's lessons and answers as tools for other agents (and for Claude Code).
+
+    seer mcp                                   # stdio
+    seer mcp --transport http --port 8105      # streamable HTTP
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from .service import SeerService
+
+INSTRUCTIONS = """Seer is the reasoning layer and the memory of lessons learned in an operations center. Use
+search_lessons before diagnosing something, add_lesson when a case teaches something worth remembering (a cause, a
+fix, what to check first), and ask for an answer that cites lessons. Seer never acts on equipment."""
+
+
+def build_server(svc: SeerService) -> Any:
+    from fastmcp import FastMCP
+
+    mcp = FastMCP(name="seer", instructions=INSTRUCTIONS)
+
+    @mcp.tool
+    async def ask(question: str, entities: list[str] | None = None, case_id: str | None = None) -> dict[str, Any]:
+        """Answer a question from Seer's lessons and its model. entities are Lattice ids."""
+        return (await svc.ask(question, entities=entities, case_id=case_id, asked_by="mcp")).model_dump(mode="json")
+
+    @mcp.tool
+    def search_lessons(query: str, entities: list[str] | None = None, limit: int = 5) -> list[dict[str, Any]]:
+        """Lessons that bear on a question, best first."""
+        return [x.model_dump(mode="json") for x in svc.knowledge.search(query, entities=entities, limit=limit)]
+
+    @mcp.tool
+    def add_lesson(title: str, body: str, tags: list[str] | None = None, entities: list[str] | None = None,
+                   source: str | None = None) -> dict[str, Any]:
+        """Remember something learned. source is where it came from, such as a Dispatch case id."""
+        return svc.add_lesson(title, body, tags=tags, entities=entities, source=source, actor="mcp").model_dump(mode="json")
+
+    @mcp.tool
+    def get_lesson(lesson_id: str) -> dict[str, Any]:
+        """One lesson."""
+        return svc.knowledge.get(lesson_id).model_dump(mode="json")
+
+    return mcp
