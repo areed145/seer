@@ -5,7 +5,7 @@
 Seer owns reasoning over the other pieces, and memory of lessons. It owns nothing about any state the other pieces
 own.
 
-Before adding a capability, place it with the test in `docs/how-it-works/scope.md`. Lessons, answers, model
+Before adding a capability, place it with the test in `docs/explanation/scope.md`. Lessons, answers, model
 providers, retrieval, and working agent tasks are in scope. Cases and tasks (Dispatch), commands (Helm), entities
 (Lattice), judgments about behavior (Sigint) and moving messages (Relay) are not: Seer reads them from their owners
 and writes to them only through their APIs. Seer stays domain-free: no plant, house or equipment knowledge in code;

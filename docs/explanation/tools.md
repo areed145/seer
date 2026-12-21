@@ -40,7 +40,7 @@ neighbors:
 
 List read tools only, plus Helm's `preview` and `request_command`. A tool that is not listed is never offered to
 the model, and a call to it is refused. A neighbor that can't be reached is skipped (Seer answers without it) and
-shows under `unreachable` in `GET /info`; Seer tries it again after a restart.
+shows under `unreachable` in `GET /api/info`; Seer tries it again after a restart.
 
 ## The loop
 

@@ -1,0 +1,25 @@
+# Gaps
+
+What Seer doesn't cover yet, and the questions still open. Gaps that span pieces are on the
+[Ops OS gaps](https://areed145.github.io/relay/ops-os/gaps/) page.
+
+## Not covered yet
+
+- **Never run against a real model or the real pieces.** The Anthropic provider is tested against a fake client, and
+  the tool loop against in-process MCP servers ([relay#27](https://github.com/areed145/relay/issues/27)).
+- **No Lattice tools.** Lattice has no MCP server, so Seer can't look up an entity while it answers
+  ([relay#26](https://github.com/areed145/relay/issues/26)).
+- **Lessons only come from people.** Nothing proposes a lesson when a case closes
+  ([relay#28](https://github.com/areed145/relay/issues/28)).
+- **Keyword search only.** No embeddings, and no readers for manuals and procedures
+  ([relay#29](https://github.com/areed145/relay/issues/29)).
+- **No evals.** A change of model or prompt isn't measured before it ships
+  ([relay#30](https://github.com/areed145/relay/issues/30)).
+
+## Open questions
+
+- Should Helm itself hold every command an agent requests for a person, whatever the policy says? Seer checks
+  this before it asks (by previewing), but a check in Helm would also cover other agents and a policy changing
+  between the preview and the request.
+- Should answers be kept forever, or for a retention period like Relay's streams?
+- One Seer per site, or one at the hub reading every site through Relay?

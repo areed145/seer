@@ -25,7 +25,7 @@ acts on equipment: a suggested change goes to Helm, which asks a person.
 > **Seer owns reasoning over the other pieces, and memory of lessons.** **It owns nothing about any state the other
 > pieces own.**
 
-See [Principle and scope](docs/how-it-works/scope.md).
+See [Principle and scope](docs/explanation/scope.md).
 
 ## Part of Ops OS
 
@@ -67,10 +67,11 @@ To answer with Claude, set `provider: {type: anthropic}` and sign in with `ant a
 
 ## Docs
 
-- [Overview](docs/index.md) · [Getting started](docs/getting-started/index.md) · [Configuration](docs/getting-started/configuration.md)
-- [Principle and scope](docs/how-it-works/scope.md) · [Lessons](docs/how-it-works/lessons.md) · [Answers and providers](docs/how-it-works/answers.md) · [Agent steps in Dispatch](docs/how-it-works/dispatch.md)
-- [HTTP API](docs/reference/api.md) · [MCP server](docs/reference/mcp.md) · [Events on Relay](docs/reference/events.md)
-- [Project status and next steps](docs/project/index.md)
+- **Tutorials:** [Getting started](docs/tutorials/index.md)
+- **How-to guides:** [Answer with Claude](docs/how-to/answer-with-claude.md) · [Work Dispatch tasks](docs/how-to/work-dispatch-tasks.md) · [Give Seer tools](docs/how-to/give-seer-tools.md) · [Add a provider](docs/how-to/add-a-provider.md)
+- **Reference:** [Configuration](docs/reference/configuration.md) · [HTTP API](docs/reference/api.md) · [MCP server](docs/reference/mcp.md) · [Events on Relay](docs/reference/events.md)
+- **Explanation:** [Principle and scope](docs/explanation/scope.md) · [Lessons](docs/explanation/lessons.md) · [Answers and providers](docs/explanation/answers.md) · [Tools over the other pieces](docs/explanation/tools.md) · [Agent steps in Dispatch](docs/explanation/dispatch.md)
+- **Project:** [Plan](docs/project/plan.md) · [Roadmap](docs/project/roadmap.md) · [Gaps](docs/project/gaps.md)
 
 The styled site is at [areed145.github.io/seer](https://areed145.github.io/seer/). Run `mkdocs serve` to preview it.
 
