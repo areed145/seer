@@ -1,15 +1,19 @@
-"""The HTTP API and the console, served by ``seer serve`` (default port 8104).
+"""The HTTP API and the consoles, served by ``seer serve`` (default port 8104): the terminal console at ``/``
+(:mod:`seer.terminal`) and the web page at ``/web``.
 
-Every route except ``/healthz`` and ``/`` needs ``Authorization: Bearer <SEER_TOKEN>`` when a token is set.
+Every route except those and ``/healthz`` needs ``Authorization: Bearer <SEER_TOKEN>`` when a token is set.
 """
 
 from __future__ import annotations
 
+import logging
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
@@ -17,6 +21,8 @@ from .config import Config
 from .db import Database
 from .node import guard, make_bus, mount_basics
 from .service import SeerService
+
+log = logging.getLogger("seer")
 
 
 class AskIn(BaseModel):
@@ -47,6 +53,28 @@ def build_service(cfg: Config) -> SeerService:
     return SeerService(cfg, Database(cfg.store), make_bus(cfg))
 
 
+def _serve_terminal(app: FastAPI, cfg: Config) -> bool:
+    """Serve the terminal console at ``/``, reading this Seer over its own API. False when it can't be."""
+    http = cfg.http
+    if not http.console:
+        return False
+    try:
+        from .terminal import mount
+        from .tui import TABS
+    except ImportError as e:
+        log.warning("the terminal console needs the tui extra (%s); serving the web page only", e)
+        return False
+    host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(http.host, http.host)
+    command = [sys.executable, "-m", "seer", "--url", f"http://{f'[{host}]' if ':' in host else host}:{http.port}"]
+    if http.console_person:
+        command += ["--person", http.console_person]
+    if not (http.console_sign_in and http.token) and not http.console_act:
+        command.append("--read-only")  # nobody has said who they are
+    mount(app, piece="seer", command=command, env={"SEER_TOKEN": http.token} if http.token else {}, token=http.token,
+          sign_in=http.console_sign_in, tabs=TABS, limit=http.consoles)  # fmt: skip
+    return True
+
+
 def create_app(cfg: Config, service: SeerService | None = None, *, start: bool = True) -> FastAPI:
     svc = service or build_service(cfg)
 
@@ -65,6 +93,11 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
     app.state.service = svc
     g = guard(cfg.http.token)
     mount_basics(app, lambda: {"ok": True, "site": cfg.site, "provider": svc.provider.name})
+    if not _serve_terminal(app, cfg):
+
+        @app.get("/", include_in_schema=False)
+        async def console() -> RedirectResponse:
+            return RedirectResponse("web")
 
     def found(fn: Any) -> Any:
         try:

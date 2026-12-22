@@ -15,7 +15,7 @@ Conn), at two houses and in an oil and gas operations center alike. It grows out
   through the Anthropic SDK, or an offline `echo` that needs no model.
 - **Agent steps in Dispatch:** Seer works the `agent:seer` queue, answers each task, and completes it with the answer.
 - **Events out:** lessons and answers are published on Relay as `agents.<site>.*`.
-- **An HTTP API, an MCP server, a command line and a console.**
+- **An HTTP API, an MCP server, a command line and a terminal console, also in the browser and on a phone.**
 
 Seer keeps only its own lessons and answers. It reads everything else from the piece that owns it, and it never
 acts on equipment: a suggested change goes to Helm, which asks a person.
@@ -59,7 +59,7 @@ pip install "seer-agents[all] @ git+https://github.com/areed145/seer"
 seer demo                                                      # three lessons and a question, no model needed
 seer -c examples/seer.local.yaml lesson "Sump pump short-cycles" "The float switch sticks; clean it first." -t pump
 seer -c examples/seer.local.yaml ask "Why does the sump pump keep cycling?"
-seer -c examples/seer.local.yaml serve                         # API and console on http://localhost:8104
+seer -c examples/seer.local.yaml serve                         # terminal console on http://localhost:8104, web page at /web
 ```
 
 To answer with Claude, set `provider: {type: anthropic}` and sign in with `ant auth login` (or set
@@ -69,7 +69,7 @@ To answer with Claude, set `provider: {type: anthropic}` and sign in with `ant a
 
 - **Tutorials:** [Getting started](docs/tutorials/index.md)
 - **How-to guides:** [Answer with Claude](docs/how-to/answer-with-claude.md) · [Work Dispatch tasks](docs/how-to/work-dispatch-tasks.md) · [Give Seer tools](docs/how-to/give-seer-tools.md) · [Add a provider](docs/how-to/add-a-provider.md)
-- **Reference:** [Configuration](docs/reference/configuration.md) · [HTTP API](docs/reference/api.md) · [MCP server](docs/reference/mcp.md) · [Events on Relay](docs/reference/events.md)
+- **Reference:** [Console](docs/reference/console.md) · [Command line](docs/reference/cli.md) · [Configuration](docs/reference/configuration.md) · [HTTP API](docs/reference/api.md) · [MCP server](docs/reference/mcp.md) · [Events on Relay](docs/reference/events.md)
 - **Explanation:** [Principle and scope](docs/explanation/scope.md) · [Lessons](docs/explanation/lessons.md) · [Answers and providers](docs/explanation/answers.md) · [Tools over the other pieces](docs/explanation/tools.md) · [Agent steps in Dispatch](docs/explanation/dispatch.md)
 - **Project:** [Plan](docs/project/plan.md) · [Roadmap](docs/project/roadmap.md) · [Gaps](docs/project/gaps.md)
 

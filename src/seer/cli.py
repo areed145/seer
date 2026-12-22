@@ -1,13 +1,30 @@
-"""``seer``: run the service, its MCP server or the Dispatch worker; ask a question; add a lesson; try a demo."""
+"""``seer``: open the terminal console, run the service, its MCP server or the Dispatch worker, ask, add a lesson, or demo."""
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
 
 from . import __version__
 from .config import Config, load_config
+
+
+def _console(cfg: Config, a: argparse.Namespace) -> None:
+    try:
+        from .console import Server
+        from .tui import TABS, SeerConsole
+    except ImportError as e:
+        sys.exit(f"seer: the console needs the tui extra: pip install 'seer-agents[tui]' ({e})")
+    if a.tab not in TABS:
+        sys.exit(f"seer: no tab {a.tab!r}: one of {', '.join(TABS)}")
+    url = a.url or os.environ.get("SEER_URL") or f"http://127.0.0.1:{cfg.http.port}"
+    person = a.person or os.environ.get("SEER_PERSON")
+    app = SeerConsole(Server(url, cfg.http.token), person=person, tab=a.tab, read_only=a.read_only,
+                      splash=not a.no_splash and "NO_COLOR" not in os.environ)
+    app.run()
+    sys.exit(app.return_code or 0)
 
 
 def _serve(cfg: Config, a: argparse.Namespace) -> None:
@@ -15,7 +32,8 @@ def _serve(cfg: Config, a: argparse.Namespace) -> None:
 
     from .app import create_app
 
-    uvicorn.run(create_app(cfg), host=a.host or cfg.http.host, port=a.port or cfg.http.port, log_level="info")
+    cfg.http.host, cfg.http.port = a.host or cfg.http.host, a.port or cfg.http.port  # the served console reads them
+    uvicorn.run(create_app(cfg), host=cfg.http.host, port=cfg.http.port, log_level="info")
 
 
 def _mcp(cfg: Config, a: argparse.Namespace) -> None:
@@ -74,11 +92,18 @@ def _demo(cfg: Config, a: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    p = argparse.ArgumentParser(prog="seer", description="Seer: reasoning over every piece, and a memory of lessons.")
+    p = argparse.ArgumentParser(prog="seer", description="Seer: reasoning over every piece, and a memory of lessons. "
+                                "With no command, opens the terminal console on a running Seer.")
     p.add_argument("--version", action="version", version=f"seer {__version__}")
     p.add_argument("-c", "--config", help="YAML config (default $SEER_CONFIG)")
-    sub = p.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("serve", help="run the API, the console and (if configured) the Dispatch worker")
+    c = p.add_argument_group("console (the default)")
+    c.add_argument("--url", help="the Seer to open (default $SEER_URL, else this machine's)")
+    c.add_argument("--person", help="who you are, kept on what you ask (default $SEER_PERSON)")
+    c.add_argument("--tab", default="home", help="the tab to open on, such as answers or lessons")
+    c.add_argument("--read-only", action="store_true", help="only show things: don't ask or change lessons")
+    c.add_argument("--no-splash", action="store_true", help="skip the banner")
+    sub = p.add_subparsers(dest="cmd")
+    s = sub.add_parser("serve", help="run the API, the terminal console, the web page and (if configured) the Dispatch worker")
     s.add_argument("--host")
     s.add_argument("--port", type=int)
     m = sub.add_parser("mcp", help="run the MCP server")
@@ -99,4 +124,5 @@ def main(argv: list[str] | None = None) -> None:
         cfg = load_config(a.config)
     except Exception as e:
         sys.exit(f"seer: {e}")
-    {"serve": _serve, "mcp": _mcp, "ask": _ask, "lesson": _lesson, "worker": _worker, "demo": _demo}[a.cmd](cfg, a)
+    {None: _console, "serve": _serve, "mcp": _mcp, "ask": _ask, "lesson": _lesson, "worker": _worker,
+     "demo": _demo}[a.cmd](cfg, a)

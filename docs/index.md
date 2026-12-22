@@ -68,7 +68,7 @@ reads everything else from the piece that owns it. It never acts on equipment.
 ```bash
 pip install "seer-agents[all] @ git+https://github.com/areed145/seer"
 seer demo                                       # three lessons and a question, no model needed
-seer -c examples/seer.local.yaml serve          # API and console on http://localhost:8104
+seer -c examples/seer.local.yaml serve          # terminal console on http://localhost:8104
 ```
 
 ## Part of Ops OS { #ops-os }
