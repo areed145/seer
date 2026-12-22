@@ -32,6 +32,7 @@ neighbors:                               # MCP servers Seer reads while it answe
 | `SEER_CONFIG` | The config file |
 | `SEER_SITE`, `SEER_STORE`, `SEER_PORT` | `site`, `store`, `http.port` |
 | `SEER_TOKEN` | `http.token`, the bearer token for the API |
+| `OPS_OS_LINKS` | Where a person opens each piece's console, for the `0` key: `conn=:8110,relay=:8096`. The same value for every piece |
 | `SEER_CONSOLE_SIGN_IN` | `http.console_sign_in`: `false` lets anyone who can reach Seer open the [console](console.md#in-the-browser) |
 | `SEER_CONSOLE_PERSON` | `http.console_person` |
 | `SEER_URL`, `SEER_PERSON` | The Seer that `seer` with no command opens, and who as |

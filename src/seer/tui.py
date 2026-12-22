@@ -17,7 +17,7 @@ from typing import Any, TypeVar
 from rich.console import RenderableType
 from rich.text import Text
 from textual import on, work
-from textual.app import App, ComposeResult
+from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
@@ -43,6 +43,7 @@ from .console import (
     Server,
     Unreachable,
 )
+from .switcher import Switching
 
 THEME = Theme(
     name="areed145-dark",
@@ -132,6 +133,7 @@ HELP = f"""[b {ACCENT}]Keys[/]
 [b]/[/]      filter this tab
 [b]esc[/]    clear the filter
 [b]r[/]      refresh now
+[b]0[/]      go to another piece, when it is set up
 [b]q[/]      quit
 
 [b]a[/]      ask Seer a question
@@ -281,7 +283,7 @@ def pane_for(title: str, tid: str) -> TabPane:
     return kind(title, Vertical(table, VerticalScroll(Static(id=f"{tid}-detail"), classes="page")), id=tid)
 
 
-class SeerConsole(App[None]):
+class SeerConsole(Switching[None]):
     TITLE = "seer"
     ENABLE_COMMAND_PALETTE = False
     CSS = f"""
@@ -332,10 +334,10 @@ class SeerConsole(App[None]):
         self.splash = splash
         self.read_only = read_only
         self.every = refresh
-        self.where = server.url
+        self.where = self.switch_base = server.url
         self.info: Row = {}
         self.asking = 0  # questions that wait for their answer
-        self.go_to: str | None = None  # an answer that just came, to show once it is in the list
+        self.heading_for: str | None = None  # an answer that just came, to show once it is in the list
         self.rows: dict[str, list[Row]] = {t: [] for t in LISTS}
         self.filters: dict[str, str] = {}
         self.shown: dict[str, str] = {}  # the row each detail shows, by its key
@@ -439,9 +441,9 @@ class SeerConsole(App[None]):
         columns = spec.narrow if self.size.width < NARROW else spec.columns
         keys = list(rows)
         held = t.key or self.shown.get(tid)
-        came = tid == "answers" and self.go_to in rows
+        came = tid == "answers" and self.heading_for in rows
         if came:
-            held, self.go_to = self.go_to, None
+            held, self.heading_for = self.heading_for, None
         at = keys.index(held) if held in rows else min(t.cursor_row, len(keys) - 1) if held else 0
         top = t.scroll_y
         with self.batch_update(), t.prevent(DataTable.RowHighlighted):
@@ -537,7 +539,7 @@ class SeerConsole(App[None]):
             self._summary(self.tab)
         self.notify(str(body["question"]), title="answered", timeout=8, markup=False)
         if len(self.screen_stack) == 1 and self.tab in (HOME, "answers"):
-            self.go_to, self.filters["answers"] = str(got["id"]), ""
+            self.heading_for, self.filters["answers"] = str(got["id"]), ""
             self.action_tab("answers")
         self.poll()
 

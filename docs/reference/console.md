@@ -18,6 +18,7 @@ The highlighted row is shown in full below its table.
 | `[` `]` | The tab before, the tab after |
 | `↑` `↓`, `tab` | Move; to the detail, to scroll it, and back |
 | `/`, `esc` | Show only rows with these words; clear that |
+| `0` | Go to another piece of Ops OS, once `OPS_OS_LINKS` [says where they are](https://areed145.github.io/relay/reference/console/#going-to-another-piece) |
 | `r`, `?`, `q` | Refresh, show the keys, quit |
 | `a` | Ask a question. The console goes to the answer when it comes; until then you can go on with something else |
 | `f` | On an answer: follow up on it. Seer gets the earlier question and answer, and the same entities and case |
