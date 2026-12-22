@@ -79,23 +79,25 @@ class Knowledge:
 
     def search(self, query: str, *, entities: list[str] | None = None, limit: int = 5) -> list[Lesson]:
         """Lessons that share words with ``query``, best first. Lessons about ``entities`` rank first."""
-        terms = words(query)
         ents = set(entities or [])
-        if not terms and not ents:
+        scored = [(score + 10 * len(ents & set(x.entities)), x.updated, x) for score, x in self.candidates(query, list(ents))]
+        scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        return [lesson for score, _, lesson in scored[:limit] if score > 0]
+
+    def candidates(self, query: str, entities: list[str]) -> list[tuple[int, Lesson]]:
+        """Every lesson that shares a word with ``query`` or is about one of ``entities``, with its words' score."""
+        terms = words(query)
+        if not terms and not entities:
             return []
         clauses, args = [], []
         for term in terms:
             clauses.append("(LOWER(title) LIKE ? OR LOWER(body) LIKE ? OR LOWER(tags) LIKE ?)")
             args += [f"%{term}%"] * 3
-        for e in ents:
+        for e in dict.fromkeys(entities):
             clauses.append("entities LIKE ?")
             args.append(f'%"{e}"%')
-        rows = self.db.query(f"SELECT * FROM seer_lessons WHERE {' OR '.join(clauses)}", args)
-        scored = []
-        for lesson in map(_lesson, rows):
+        out = []
+        for lesson in map(_lesson, self.db.query(f"SELECT * FROM seer_lessons WHERE {' OR '.join(clauses)}", args)):
             title, body, tags = lesson.title.lower(), lesson.body.lower(), " ".join(lesson.tags).lower()
-            score = sum(3 * title.count(t) + 2 * tags.count(t) + body.count(t) for t in terms)
-            score += 10 * len(ents & set(lesson.entities))
-            scored.append((score, lesson.updated, lesson))
-        scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
-        return [lesson for score, _, lesson in scored[:limit] if score > 0]
+            out.append((sum(3 * title.count(t) + 2 * tags.count(t) + body.count(t) for t in terms), lesson))
+        return out

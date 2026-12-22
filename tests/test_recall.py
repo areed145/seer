@@ -1,0 +1,99 @@
+"""Lessons picked by the entities they name and how those connect (relay#104)."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import httpx
+
+from seer.bus import MemoryBus
+from seer.db import Database
+from seer.models import RecalledLesson
+from seer.providers import prompt
+from seer.recall import Connections
+from seer.service import SeerService
+
+from .conftest import config
+
+QUESTION = "What do we know about this alarm and the equipment it names?"
+# unit -> station -> well: a unit's trip drops the station's header, and every well on it
+UP = {"well": ["station", "unit"], "station": ["unit"], "unit": [], "other": []}
+DOWN = {"unit": ["station", "well"], "station": ["well"], "well": [], "other": []}
+
+
+class Fake:
+    """Lattice and Dispatch, as recall reads them."""
+
+    def __init__(self) -> None:
+        self.in_alarm: set[str] = set()
+        self.lattice_down = False
+        self.asked: list[str] = []
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        self.asked.append(str(req.url))
+        if req.url.host == "dispatch":
+            assert req.url.params["state"] == "open"
+            return httpx.Response(200, json=[{"id": "case_1"}] if req.url.params["entity"] in self.in_alarm else [])
+        if self.lattice_down:
+            raise httpx.ConnectError("down")
+        eid = req.url.path.split("/")[5]
+        if eid not in UP:
+            return httpx.Response(404)
+        rows = (UP if req.url.params["direction"] == "upstream" else DOWN)[eid]
+        return httpx.Response(200, json={"entities": [{"id": e, "name": f"field/{e}"} for e in rows]})
+
+
+def seer(fake: Fake, **kw: Any) -> SeerService:
+    cfg = config(lattice={"url": "http://lattice", "namespace": "field"}, dispatch={"url": "http://dispatch"}, **kw)
+    s = SeerService(cfg, Database("memory"), MemoryBus("seer", "lake"), links=Connections(cfg, httpx.MockTransport(fake)))
+    s.add_lesson("When the station trips, every well alarms", "Know the equipment: an alarm on a well is a symptom.",
+                 entities=["station"])
+    return s
+
+
+async def test_an_upstream_lesson_applies_only_while_upstream_is_in_alarm() -> None:
+    fake = Fake()
+    s = seer(fake)
+    ans = await s.ask(QUESTION, entities=["well"])
+    assert ans.lessons == [] and ans.recalled[0]["applies"] is False
+    assert "Not used: When the station trips" in ans.text
+    assert "field/station, which is upstream of this but has no open alarm" in ans.text
+    fake.in_alarm = {"station"}
+    ans = await s.ask(QUESTION, entities=["well"])
+    assert len(ans.lessons) == 1 and "upstream of this and in alarm" in ans.recalled[0]["why"]
+
+
+async def test_a_root_the_source_named_counts_as_in_alarm() -> None:
+    fake = Fake()
+    ans = await seer(fake).ask(QUESTION, entities=["well"], context={"root_entity": "station"})
+    assert len(ans.lessons) == 1 and not any("dispatch" in a for a in fake.asked)
+
+
+async def test_order_is_same_entity_then_connected_then_words() -> None:
+    s = seer(Fake(), lessons_per_answer=4)
+    s.add_lesson("Alarm equipment equipment equipment alarm", "alarm equipment names", tags=["alarm", "equipment"])
+    s.add_lesson("Unit trips on hot days", "Check the fans.", entities=["unit"])
+    s.add_lesson("Another equipment alarm", "Elsewhere.", entities=["other"])
+    ans = await s.ask(QUESTION, entities=["unit"])
+    assert [r["title"].split()[0] for r in ans.recalled] == ["Unit", "When", "Alarm", "Another"]
+    assert [r["why"] for r in ans.recalled][:2] == ["it is about the same entity",
+                                                    "it is about field/station, which this affects"]
+    assert ans.recalled[3]["applies"] is False and len(ans.lessons) == 3
+    s.cfg.lessons_per_answer = 0
+    assert (await s.ask(QUESTION, entities=["unit"])).recalled == []
+
+
+async def test_without_lattice_lessons_go_by_entity_and_words() -> None:
+    fake = Fake()
+    fake.lattice_down = True
+    ans = await seer(fake).ask(QUESTION, entities=["well"])
+    assert len(ans.lessons) == 1 and ans.recalled[0]["why"] == "its words match"
+
+
+def test_the_model_is_told_why() -> None:
+    x = RecalledLesson.model_validate({"id": "lsn_1", "title": "T", "body": "B", "created": "2026-12-20T00:00:00Z",
+                                       "updated": "2026-12-20T00:00:00Z", "why": "it is about X", "applies": False})
+    assert "May not apply: it is about X" in prompt("q", [x], {})
+    assert "Picked because it is about X" in prompt("q", [x.model_copy(update={"applies": True})], {})
+    assert json.loads(x.model_dump_json())["why"]

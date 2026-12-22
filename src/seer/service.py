@@ -18,6 +18,7 @@ from .knowledge import Knowledge
 from .models import Answer, Lesson
 from .neighbors import Toolbox
 from .providers import Provider, build_provider
+from .recall import Connections, context_root, recall
 
 DDL = """
 CREATE TABLE IF NOT EXISTS seer_answers (
@@ -32,7 +33,7 @@ CREATE TABLE IF NOT EXISTS seer_answers (
 
 class SeerService:
     def __init__(self, cfg: Config, db: Database, bus: Bus, provider: Provider | None = None,
-                 tools: Toolbox | None = None) -> None:
+                 tools: Toolbox | None = None, links: Connections | None = None) -> None:
         self.cfg = cfg
         self.db = db
         self.bus = bus
@@ -41,6 +42,7 @@ class SeerService:
         self.outbox = Outbox(db, bus, domain="agents")
         self.provider = provider or build_provider(cfg.provider)
         self.tools = tools if tools is not None else Toolbox(cfg.neighbors)
+        self.links = links or Connections(cfg)
         self._tasks: list[asyncio.Task[None]] = []
 
     async def start(self) -> None:
@@ -62,6 +64,7 @@ class SeerService:
                 await t
         await self.outbox.stop()
         await self.tools.close()
+        await self.links.close()
         await self.bus.close()
 
     def info(self) -> dict[str, Any]:
@@ -97,14 +100,16 @@ class SeerService:
     async def ask(self, question: str, *, entities: list[str] | None = None, context: dict[str, Any] | None = None,
                   case_id: str | None = None, asked_by: str = "api", correlation: str | None = None) -> Answer:
         """Find the lessons that bear on the question, ask the provider, and keep the answer."""
-        lessons = self.knowledge.search(question, entities=entities, limit=self.cfg.lessons_per_answer)
         ctx = dict(context or {})
+        lessons = await recall(self.knowledge, self.links, question, list(entities or []), self.cfg.lessons_per_answer,
+                               root=context_root(ctx))
         if case_id:
             ctx.setdefault("case_id", case_id)
         if entities:
             ctx.setdefault("entities", ", ".join(entities))
         reply = await self.provider.answer(question, lessons, ctx, tools=self.tools or None)
         ans = Answer(id=f"ans_{new_id()}", question=question, text=reply.text, lessons=reply.cited,
+                     recalled=[{"id": x.id, "title": x.title, "why": x.why, "applies": x.applies} for x in lessons],
                      entities=list(entities or []), case_id=case_id, model=reply.model, usage=reply.usage,
                      steps=reply.steps, asked_by=asked_by, at=now())
         with self.db.transaction():
