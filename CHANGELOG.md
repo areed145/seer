@@ -6,6 +6,7 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Fixed
 
+- `${NAME}` in the `token` of `dispatch`, `lattice` and a neighbor reads the environment, as the docs said. Before, Seer sent the text `${NAME}` itself (areed145/relay#80).
 - VS Code picks this folder's own `.venv`: the dev kit no longer sets `python.defaultInterpreterPath` to `${workspaceFolder}/...`, which reported an invalid interpreter in the multi-root workspace, and the dev container writes `/workspaces/ops-os.code-workspace` (areed145/relay#133).
 
 ### Added

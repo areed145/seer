@@ -14,12 +14,20 @@ neighbors:
   - {name: dispatch, url: "http://lake-nuc:8101/mcp", tools: [list_processes, get_case, open_cases, my_work]}
   - name: helm
     url: "http://lake-nuc:8103/mcp"
-    token: "${HELM_MCP_TOKEN}"
+    token: "${SEER_HELM_TOKEN}"
     tools: [policies, preview, request_command, get_command, pending_commands]
 ```
 
 List read tools only, plus Helm's `preview` and `request_command`. A tool that is not listed is never offered to the
 model, and a call to it is refused. Leave `tools` unset to offer only the tools the server marks read-only.
+
+Give Seer a token of its own in Helm's config, so its requests are recorded as `agent:seer`'s and it can never approve
+one ([Know who is calling](https://areed145.github.io/helm/how-to/sign-in/)):
+
+```yaml
+http:
+  callers: [{name: "agent:seer", token: "${SEER_HELM_TOKEN}"}]
+```
 
 ## 3. Check
 
