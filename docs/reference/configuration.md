@@ -7,7 +7,14 @@ One YAML file per node (`-c` or `$SEER_CONFIG`), then `SEER_*` environment varia
 site: lake
 store: "postgresql://seer@db/seer"       # or sqlite:///path
 relay: {enabled: true, kinds: [kinds/]}
-http: {port: 8104, token: "..."}
+http:
+  port: 8104
+  token: "..."
+  console: true                          # serve the terminal console at /; when false, / is the web page
+  console_sign_in: true                  # a browser gives the token once to open it; SEER_CONSOLE_SIGN_IN
+  console_person: adam                   # who it asks as; SEER_CONSOLE_PERSON
+  console_act: false                     # whether a console opened without a sign-in or a token may ask and change lessons
+  consoles: 8                            # how many can be open at once, about 80 MB each
 
 provider: {type: anthropic, model: claude-opus-5-5, effort: high, max_tokens: 16000, fallbacks: true, max_steps: 12}
 lessons_per_answer: 5
@@ -25,5 +32,8 @@ neighbors:                               # MCP servers Seer reads while it answe
 | `SEER_CONFIG` | The config file |
 | `SEER_SITE`, `SEER_STORE`, `SEER_PORT` | `site`, `store`, `http.port` |
 | `SEER_TOKEN` | `http.token`, the bearer token for the API |
+| `SEER_CONSOLE_SIGN_IN` | `http.console_sign_in`: `false` lets anyone who can reach Seer open the [console](console.md#in-the-browser) |
+| `SEER_CONSOLE_PERSON` | `http.console_person` |
+| `SEER_URL`, `SEER_PERSON` | The Seer that `seer` with no command opens, and who as |
 | `SEER_NATS_URL` | `nats.servers`, and turns `relay.enabled` on |
 | `ANTHROPIC_API_KEY` | The Anthropic provider's key, if not signed in with `ant auth login` |

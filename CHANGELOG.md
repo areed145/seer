@@ -11,6 +11,7 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- A terminal console: `seer` with no command, and in the browser at `/`, on a computer or a phone. It shows answers with what they drew on, and lessons. It asks questions, follows up, keeps an answer as a lesson, and adds, edits and forgets lessons. The web page moves to `/web`. `http.console`, `http.console_sign_in`, `http.console_person`, `http.console_act` and `http.consoles` set how it is served. Opened without a sign-in it only shows things (#13).
 - Lessons are recalled by entity and relationship before words (areed145/relay#104). With `lattice.url` set, a lesson
   about something upstream applies while that has an open case in Dispatch, one about something downstream applies
   because this affects it, and one that only shares words with the question is marked as one that may not apply. An

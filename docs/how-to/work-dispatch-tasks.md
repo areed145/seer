@@ -26,7 +26,7 @@ dispatch: {url: "http://dispatch.local:8100", token: "${DISPATCH_TOKEN}", agent:
 ## 3. Run the worker
 
 ```bash
-seer -c seer.yaml serve     # the API and console, and the worker
+seer -c seer.yaml serve     # the API and consoles, and the worker
 seer -c seer.yaml worker    # or only the worker
 ```
 

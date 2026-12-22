@@ -1,0 +1,25 @@
+# Command line
+
+```
+seer [-c CONFIG] [--url URL] [--person NAME] [--tab TAB] [--read-only] [--no-splash]   # the terminal console
+seer [-c CONFIG] serve | mcp | ask | lesson | worker | demo
+```
+
+With no command, `seer` opens the [terminal console](console.md) on the Seer at `--url` (default `$SEER_URL`, else this
+machine's port in the config), with `SEER_TOKEN` as its token. It needs the `tui` extra.
+
+| Option | Means |
+|---|---|
+| `--person kate` | Who you are, kept on what you ask (default `$SEER_PERSON`) |
+| `--tab lessons` | Open on that tab: `home`, `answers` or `lessons` |
+| `--read-only` | Only show things: don't ask or change lessons |
+| `--no-splash` | Skip the banner |
+
+| Command | Does |
+|---|---|
+| `serve` | Run Seer and, if configured, the Dispatch worker, and serve the terminal console at `/`, the web page at `/web` and the [HTTP API](api.md). `--host`, `--port` |
+| `mcp` | Run the [MCP server](mcp.md). `--transport stdio` or `http`, `--port` |
+| `ask QUESTION` | Ask, and print the answer. `-e ENTITY` for each Lattice id it is about |
+| `lesson TITLE BODY` | Remember a lesson. `-t TAG` and `-e ENTITY`, each as often as needed |
+| `worker` | Only work Dispatch tasks sent to `agent:<name>` |
+| `demo` | Three lessons and a question, in memory, with no model |

@@ -17,7 +17,8 @@ def test_api_round_trip() -> None:
     with TestClient(create_app(cfg, SeerService(cfg, Database("memory"), MemoryBus()))) as c:
         assert c.get("/healthz").json()["provider"] == "echo"
         assert c.get("/lessons").status_code == 401
-        assert "<title>Seer</title>" in c.get("/").text
+        assert "<title>Seer</title>" in c.get("/web").text
+        assert "terminal" in c.get("/").text and c.get("/terminal/session").status_code == 401
         lid = c.post("/lessons", headers=H, json={"title": "Sump pump cycles", "body": "Float switch sticks.",
                                                   "tags": ["pump"]}).json()["id"]
         assert c.get("/lessons", headers=H, params={"q": "sump pump"}).json()[0]["id"] == lid
