@@ -38,3 +38,5 @@ neighbors:                               # MCP servers Seer reads while it answe
 | `SEER_URL`, `SEER_PERSON` | The Seer that `seer` with no command opens, and who as |
 | `SEER_NATS_URL` | `nats.servers`, and turns `relay.enabled` on |
 | `ANTHROPIC_API_KEY` | The Anthropic provider's key, if not signed in with `ant auth login` |
+
+An empty `SEER_TOKEN` is the same as an unset one: it never turns off the token the file asks for. To run without a token, leave `http.token` out of the file.
