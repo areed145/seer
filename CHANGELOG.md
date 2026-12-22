@@ -6,6 +6,7 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Fixed
 
+- An empty `SEER_TOKEN`, such as a blank line in an env file, no longer turns off the `http.token` in the config file and leaves the API open (areed145/relay#220). With no token in the file, Seer runs open as before.
 - `${NAME}` in `http.token` reads the environment, and Seer won't start if it isn't set. Before, the text `${NAME}` itself was the token (#15).
 - `${NAME}` in the `token` of `dispatch`, `lattice` and a neighbor reads the environment, as the docs said. Before, Seer sent the text `${NAME}` itself (areed145/relay#80).
 - VS Code picks this folder's own `.venv`: the dev kit no longer sets `python.defaultInterpreterPath` to `${workspaceFolder}/...`, which reported an invalid interpreter in the multi-root workspace, and the dev container writes `/workspaces/ops-os.code-workspace` (areed145/relay#133).

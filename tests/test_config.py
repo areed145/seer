@@ -45,3 +45,27 @@ def test_an_http_token_whose_variable_is_not_set_is_an_error(
     f.write_text('http: {token: "${SEER_API_TOKEN}"}')
     with pytest.raises(ValidationError, match="isn't set"):
         load_config(f)
+
+
+def test_an_empty_token_variable_is_the_same_as_an_unset_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    f = tmp_path / "seer.yaml"
+    f.write_text("http: {token: from-the-file}")
+    monkeypatch.setenv("SEER_TOKEN", "")
+    assert load_config(f).http.token == "from-the-file"
+    f.write_text('http: {token: "${SEER_TOKEN}"}')
+    for value in ("", None):
+        monkeypatch.setenv("SEER_TOKEN", value) if value is not None else monkeypatch.delenv("SEER_TOKEN")
+        with pytest.raises(ValidationError, match="isn't set"):
+            load_config(f)
+    monkeypatch.setenv("SEER_TOKEN", "s3")
+    assert load_config(f).http.token == "s3"
+
+
+@pytest.mark.parametrize("text", ["", "http: {port: 8000}", 'http: {token: ""}'])
+def test_a_file_that_asks_for_no_token_still_runs_open(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str) -> None:
+    f = tmp_path / "seer.yaml"
+    f.write_text(text)
+    monkeypatch.setenv("SEER_TOKEN", "")
+    assert not load_config(f).http.token
+    monkeypatch.delenv("SEER_TOKEN")
+    assert not load_config(f).http.token
