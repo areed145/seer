@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
-from .models import Lesson
+from .models import RecalledLesson
 from .plugins import load
 
 if TYPE_CHECKING:
@@ -19,8 +19,9 @@ if TYPE_CHECKING:
 
 SYSTEM = """You are Seer, the reasoning layer of an operations center that runs equipment at homes and industrial
 sites. You answer questions from the people and services that run it. You are given lessons that were learned
-before; cite each lesson you rely on by its id in square brackets, like [lsn_01ABC]. Say plainly when the lessons
-don't cover the question. You never act on equipment: if something should change, say what and why, and say that the
+before; cite each lesson you rely on by its id in square brackets, like [lsn_01ABC]. Each lesson says why it was
+picked; don't rely on one marked "may not apply" unless you can say why it does. Say plainly when the lessons don't
+cover the question. You never act on equipment: if something should change, say what and why, and say that the
 change must go through Helm with a person's approval. Keep answers short and specific."""
 
 TOOLS = """You can call tools on the other pieces of the operations center, named <piece>__<tool>. Look things up
@@ -51,41 +52,44 @@ class Provider(Protocol):
 
     name: str
 
-    async def answer(self, question: str, lessons: list[Lesson], context: dict[str, Any], *,
+    async def answer(self, question: str, lessons: list[RecalledLesson], context: dict[str, Any], *,
                      tools: Toolbox | None = None) -> Reply: ...
 
 
-def cited_ids(text: str, lessons: list[Lesson]) -> list[str]:
+def cited_ids(text: str, lessons: list[RecalledLesson]) -> list[str]:
     known = {lesson.id for lesson in lessons}
     return [i for i in dict.fromkeys(re.findall(r"lsn_[0-9A-Z]+", text)) if i in known]
 
 
-def prompt(question: str, lessons: list[Lesson], context: dict[str, Any]) -> str:
+def prompt(question: str, lessons: list[RecalledLesson], context: dict[str, Any]) -> str:
     parts = [f"Question: {question}"]
     if context:
         parts.append("Context:\n" + "\n".join(f"- {k}: {v}" for k, v in context.items()))
     if lessons:
         parts.append("Lessons:\n" + "\n\n".join(
-            f"[{x.id}] {x.title}\n{x.body}" + (f"\nAbout: {', '.join(x.entities)}" if x.entities else "") for x in lessons))
+            f"[{x.id}] {x.title}\n{x.body}" + (f"\nAbout: {', '.join(x.entities)}" if x.entities else "")
+            + f"\n{'Picked because' if x.applies else 'May not apply:'} {x.why}" for x in lessons))
     else:
         parts.append("Lessons: none matched.")
     return "\n\n".join(parts)
 
 
 class EchoProvider:
-    """No model: lists the lessons that matched. Deterministic, free and offline."""
+    """No model: lists the lessons that apply, and those that only share words with the question.
+    Deterministic, free and offline."""
 
     name = "echo"
 
     def __init__(self, **_: Any) -> None:
         pass
 
-    async def answer(self, question: str, lessons: list[Lesson], context: dict[str, Any], *,
+    async def answer(self, question: str, lessons: list[RecalledLesson], context: dict[str, Any], *,
                      tools: Toolbox | None = None) -> Reply:
-        if not lessons:
-            return Reply("No lessons match this question yet.", "echo")
-        lines = [f"{len(lessons)} lesson(s) may help:"] + [f"- [{x.id}] {x.title}" for x in lessons]
-        return Reply("\n".join(lines), "echo", [x.id for x in lessons])
+        use = [x for x in lessons if x.applies]
+        lines = [f"{len(use)} lesson(s) may help:"] if use else ["No lessons match this question yet."]
+        lines += [f"- [{x.id}] {x.title} (picked because {x.why})" for x in use]
+        lines += [f"- Not used: {x.title} ({x.why})" for x in lessons if not x.applies]
+        return Reply("\n".join(lines), "echo", [x.id for x in use])
 
 
 class AnthropicProvider:
@@ -114,7 +118,7 @@ class AnthropicProvider:
             self._client = AsyncAnthropic()
         return self._client
 
-    async def answer(self, question: str, lessons: list[Lesson], context: dict[str, Any], *,
+    async def answer(self, question: str, lessons: list[RecalledLesson], context: dict[str, Any], *,
                      tools: Toolbox | None = None) -> Reply:
         specs = await tools.specs() if tools else []
         kw: dict[str, Any] = {

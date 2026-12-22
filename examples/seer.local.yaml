@@ -9,6 +9,7 @@ provider: {type: echo}
 lessons_per_answer: 5
 
 # Work Dispatch tasks sent to agent:seer (off until url is set):
+# lattice: {url: "http://localhost:8095", namespace: home}     # pick lessons by what connects to what
 # dispatch: {url: "http://localhost:8100", token: "${DISPATCH_TOKEN}", agent: seer, poll: 15s}
 
 # The other pieces' MCP servers, as tools for the anthropic provider (read tools, plus Helm's preview and

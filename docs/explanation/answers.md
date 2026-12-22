@@ -4,11 +4,29 @@
 any context, and keeps the answer: its text, the lessons it cited, the model, token usage, the tool calls it made,
 who asked and the case it was for. Every answer is published on Relay as `agents.<site>.answer.given`.
 
+## Which lessons, and why
+
+Seer picks lessons by the entities they name before their words, in this order:
+
+1. Lessons about one of the question's entities.
+2. Lessons about something connected to them: upstream and in alarm now, or downstream (what they affect).
+3. Lessons about no entity in particular, by how well their words match.
+4. Lessons whose words match but that are about something else. They come last, marked as ones that may not apply.
+
+A lesson about a compressor station is right for a well the station feeds while the station is in alarm, and wrong on
+a day when only the well is. Lattice says what connects to what, along the relations its ontology marks with
+[`impact`](https://areed145.github.io/lattice/explanation/ontology/#impact), and Dispatch says whether something
+upstream has an open case. Set [`lattice.url`](../reference/configuration.md) to turn this on. Without it, or while Lattice doesn't
+answer, only the first and third steps apply.
+
+The answer keeps every lesson that was considered in `recalled`: its id, title, `why` it was picked, and whether it
+`applies`. `lessons` lists the ones the answer cites.
+
 ## Providers
 
 | Type | Does |
 |---|---|
-| `echo` | No model: lists the lessons that matched. Free, offline and deterministic; the tests use it. |
+| `echo` | No model: lists the lessons that apply, each with why, and names the ones it didn't use. Free, offline and deterministic; the tests use it. |
 | `anthropic` | Claude through the official Anthropic SDK |
 
 The `anthropic` provider defaults to `claude-opus-5-5` with adaptive thinking, `effort: high` and server-side refusal

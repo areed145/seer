@@ -20,10 +20,20 @@ class DispatchLink(Model):
     poll: str = "15s"
 
 
+class LatticeLink(Model):
+    """Ask Lattice what an entity connects to, to pick lessons by it. Off unless ``url`` is set."""
+
+    url: str | None = None
+    namespace: str = "home"
+    token: str | None = None
+    timeout: float = 5.0
+
+
 class Config(NodeConfig):
     provider: dict[str, Any] = Field(default_factory=lambda: {"type": "echo"})
     lessons_per_answer: int = Field(5, ge=0, le=50)
     dispatch: DispatchLink = Field(default_factory=DispatchLink)
+    lattice: LatticeLink = Field(default_factory=LatticeLink)
     neighbors: list[Neighbor] = Field(default_factory=list, description="MCP servers of the other pieces, as tools")
 
 

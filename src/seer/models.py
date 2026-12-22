@@ -21,11 +21,20 @@ class Lesson(BaseModel):
     updated: datetime
 
 
+class RecalledLesson(Lesson):
+    """A lesson picked for one question: why, and whether it applies or only shares words with it."""
+
+    why: str
+    applies: bool = True
+
+
 class Answer(BaseModel):
     id: str
     question: str
     text: str
     lessons: list[str] = Field(default_factory=list, description="Ids of the lessons the answer drew on")
+    recalled: list[dict[str, Any]] = Field(
+        default_factory=list, description="Every lesson that was considered: its id, title, why, and whether it applies")
     entities: list[str] = Field(default_factory=list)
     case_id: str | None = None
     model: str
