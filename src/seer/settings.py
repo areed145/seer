@@ -78,6 +78,14 @@ class HttpConfig(Model):
         """Left empty in an env file means not set, and not set asks for the token."""
         return True if v == "" else v
 
+    @field_validator("token")
+    @classmethod
+    def _env(cls, v: str | None) -> str | None:
+        """Unset is an error, not "no token": that would leave the API open to anyone."""
+        if v and not (got := env(v)):
+            raise ValueError(f"http.token is {v}, and that variable isn't set")
+        return got if v else None
+
 
 class NodeConfig(Model):
     """What every piece's node has. Each piece's ``Config`` adds its own sections."""

@@ -9,7 +9,7 @@ store: "postgresql://seer@db/seer"       # or sqlite:///path
 relay: {enabled: true, kinds: [kinds/]}
 http:
   port: 8104
-  token: "..."
+  token: "${SEER_TOKEN}"
   console: true                          # serve the terminal console at /; when false, / is the web page
   console_sign_in: true                  # a browser gives the token once to open it; SEER_CONSOLE_SIGN_IN
   console_person: adam                   # who it asks as; SEER_CONSOLE_PERSON
@@ -25,7 +25,7 @@ neighbors:                               # MCP servers Seer reads while it answe
   - {name: helm, url: "http://helm.local:8103/mcp", token: "${SEER_HELM_TOKEN}", tools: [policies, preview, request_command, get_command, pending_commands]}
 ```
 
-`${NAME}` in the `token` of `dispatch`, `lattice` or a neighbor reads the environment, so secrets stay out of the file.
+`${NAME}` in `http.token` reads the environment, and Seer won't start if it isn't set. `${NAME}` in the `token` of `dispatch`, `lattice` or a neighbor reads the environment, so secrets stay out of the file.
 
 | Variable | Sets |
 |---|---|
