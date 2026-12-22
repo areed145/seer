@@ -275,3 +275,15 @@ def test_the_terminal_console_can_be_off_open_or_signed_in(monkeypatch: pytest.M
     assert not served(console=False)
     monkeypatch.setenv("SEER_CONSOLE_SIGN_IN", "")
     assert load_config().http.console_sign_in
+
+
+async def test_a_key_goes_to_another_piece(make: Make, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPS_OS_LINKS", "conn=:8110,seer=:1")
+    opened: list[str] = []
+    monkeypatch.setattr(SeerConsole, "open_url", lambda self, url, new_tab=True: opened.append(url))
+    app = make()
+    async with app.run_test(size=(48, 34)) as p:
+        await settle(app, p)
+        await p.press("0", "2", "1")  # 2 is this one
+        await p.pause()
+        assert [url.rpartition(":")[2] for url in opened] == ["8110"]
