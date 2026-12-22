@@ -8,14 +8,14 @@ from typing import Any
 from pydantic import Field
 
 from .neighbors import Neighbor
-from .settings import Model, NodeConfig, load
+from .settings import Model, NodeConfig, Secret, load
 
 
 class DispatchLink(Model):
     """Work Dispatch tasks sent to ``agent:<name>``. Off unless ``url`` is set."""
 
     url: str | None = None
-    token: str | None = None
+    token: Secret = None
     agent: str = "seer"
     poll: str = "15s"
 
@@ -25,7 +25,7 @@ class LatticeLink(Model):
 
     url: str | None = None
     namespace: str = "home"
-    token: str | None = None
+    token: Secret = None
     timeout: float = 5.0
 
 

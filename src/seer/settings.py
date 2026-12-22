@@ -9,10 +9,10 @@ import os
 import re
 from datetime import timedelta
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Annotated, Any, TypeVar
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
 _DURATION = re.compile(r"^(\d+)([smhdw])$")
 _UNITS = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days", "w": "weeks"}
@@ -27,6 +27,16 @@ def parse_duration(text: str | int | float) -> timedelta:
     if not m:
         raise ValueError(f"duration {text!r} must look like 30s, 15m, 12h, 7d or 2w")
     return timedelta(**{_UNITS[m.group(2)]: int(m.group(1))})
+
+
+def env(value: str | None) -> str | None:
+    """``${NAME}`` reads the environment, so secrets stay out of the file. Unset is the same as no secret."""
+    if value and value.startswith("${") and value.endswith("}"):
+        return os.environ.get(value[2:-1]) or None
+    return value
+
+
+Secret = Annotated[str | None, AfterValidator(env)]
 
 
 class Model(BaseModel):

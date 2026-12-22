@@ -21,7 +21,7 @@ from typing import Any
 
 from pydantic import Field
 
-from .settings import Model
+from .settings import Model, Secret
 
 log = logging.getLogger("seer.neighbors")
 
@@ -36,7 +36,7 @@ class Neighbor(Model):
 
     name: str = Field(pattern=r"^[a-z][a-z0-9_-]*$")
     url: str
-    token: str | None = None
+    token: Secret = None
     tools: list[str] | None = Field(None, description="Tools Seer may call; unset means the server's read-only tools")
     timeout: float = 30.0
 
