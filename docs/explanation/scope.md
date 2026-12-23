@@ -9,8 +9,8 @@
 Ask these in order. The first "yes" decides.
 
 1. **Is it what a thing is or how things connect?** Lattice. Seer asks Lattice.
-2. **Is it a judgment about behavior from data** (abnormal, a forecast)? Sigint. Seer can explain a Sigint alert;
-   it doesn't raise them.
+2. **Is it a judgment about behavior from data** (abnormal, a forecast)? Sigint. Seer can explain a Sigint alert
+   and [draft an alarm](drafts.md) for a person to turn on; it doesn't raise alerts.
 3. **Is it a case, a task, an owner or a due date?** Dispatch. Seer works tasks given to it and writes its answer on
    the task.
 4. **Is it a change to equipment?** Helm. Seer may preview and request a command; a person approves it.

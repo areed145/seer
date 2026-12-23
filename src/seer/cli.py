@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import os
 import sys
 
@@ -54,6 +55,22 @@ def _ask(cfg: Config, a: argparse.Namespace) -> None:
     print(ans.text)
     if ans.lessons:
         print(f"\nlessons: {', '.join(ans.lessons)}   model: {ans.model}")
+
+
+def _draft(cfg: Config, a: argparse.Namespace) -> None:
+    from .app import build_service
+    from .drafts import DraftError
+    from .providers import CannotFill
+
+    try:
+        d = asyncio.run(build_service(cfg).draft_alarm(a.text))
+    except (ValueError, CannotFill, DraftError) as e:
+        sys.exit(f"seer: {e}")
+    print(json.dumps(d.alarm, indent=2, ensure_ascii=False))
+    print(f"\n{f'draft in Sigint: {d.id}' if d.id else 'not saved: nothing to watch was found'}")
+    for what, names in (("still missing", d.missing), ("guessed", d.guessed), ("left out", [d.left_out] if d.left_out else [])):
+        if names:
+            print(f"{what}: {', '.join(names)}")
 
 
 def _lesson(cfg: Config, a: argparse.Namespace) -> None:
@@ -112,6 +129,8 @@ def main(argv: list[str] | None = None) -> None:
     q = sub.add_parser("ask", help="ask a question")
     q.add_argument("question")
     q.add_argument("-e", "--entity", action="append", help="a Lattice id the question is about")
+    dp = sub.add_parser("draft", help="turn a sentence into a draft alarm in Sigint, for a person to check")
+    dp.add_argument("text")
     lp = sub.add_parser("lesson", help="remember a lesson")
     lp.add_argument("title")
     lp.add_argument("body")
@@ -124,5 +143,5 @@ def main(argv: list[str] | None = None) -> None:
         cfg = load_config(a.config)
     except Exception as e:
         sys.exit(f"seer: {e}")
-    {None: _console, "serve": _serve, "mcp": _mcp, "ask": _ask, "lesson": _lesson, "worker": _worker,
+    {None: _console, "serve": _serve, "mcp": _mcp, "ask": _ask, "draft": _draft, "lesson": _lesson, "worker": _worker,
      "demo": _demo}[a.cmd](cfg, a)

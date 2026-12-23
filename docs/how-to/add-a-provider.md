@@ -33,6 +33,19 @@ class OllamaProvider:
 - `tools` is the neighbors' toolbox; a provider without tool use can ignore it.
 - `Reply` also takes `usage` (token counts) and `steps` (tool calls), which are kept on the answer.
 
+### Draft too
+
+A provider that can make a model answer in JSON can also have `fill(task, text, schema)`. It lets Seer
+[draft alarms](../explanation/drafts.md); without it Seer only answers.
+
+```python
+    async def fill(self, task: str, text: str, schema: dict[str, Any]) -> Filled:
+        data = ...  # task is the system prompt, text the person's; data must fit the JSON Schema
+        return Filled(data, self.model)
+```
+
+Raise `seer.providers.CannotFill` when the model is away, refuses, or gives something that doesn't fit.
+
 ## 2. Register it
 
 ```toml

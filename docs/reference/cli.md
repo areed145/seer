@@ -2,7 +2,7 @@
 
 ```
 seer [-c CONFIG] [--url URL] [--person NAME] [--tab TAB] [--read-only] [--no-splash]   # the terminal console
-seer [-c CONFIG] serve | mcp | ask | lesson | worker | demo
+seer [-c CONFIG] serve | mcp | ask | draft | lesson | worker | demo
 ```
 
 With no command, `seer` opens the [terminal console](console.md) on the Seer at `--url` (default `$SEER_URL`, else this
@@ -20,6 +20,7 @@ machine's port in the config), with `SEER_TOKEN` as its token. It needs the `tui
 | `serve` | Run Seer and, if configured, the Dispatch worker, and serve the terminal console at `/`, the web page at `/web` and the [HTTP API](api.md). `--host`, `--port` |
 | `mcp` | Run the [MCP server](mcp.md). `--transport stdio` or `http`, `--port` |
 | `ask QUESTION` | Ask, and print the answer. `-e ENTITY` for each Lattice id it is about |
+| `draft TEXT` | Turn a sentence into a [draft alarm](../explanation/drafts.md) in Sigint, and print it with what is missing |
 | `lesson TITLE BODY` | Remember a lesson. `-t TAG` and `-e ENTITY`, each as often as needed |
 | `worker` | Only work Dispatch tasks sent to `agent:<name>` |
 | `demo` | Three lessons and a question, in memory, with no model |

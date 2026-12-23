@@ -19,7 +19,9 @@ from pydantic import BaseModel, Field
 from . import __version__
 from .config import Config
 from .db import Database
+from .drafts import DraftError
 from .node import guard, make_bus, mount_basics
+from .providers import CannotFill
 from .service import SeerService
 
 log = logging.getLogger("seer")
@@ -31,6 +33,10 @@ class AskIn(BaseModel):
     context: dict[str, Any] = Field(default_factory=dict)
     case_id: str | None = None
     asked_by: str = "api"
+
+
+class DescriptionIn(BaseModel):
+    text: str = Field(examples=["Tell me if the garage door is open for an hour while we're away"])
 
 
 class LessonIn(BaseModel):
@@ -114,6 +120,18 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
         ans = await svc.ask(body.question, entities=body.entities, context=body.context, case_id=body.case_id,
                             asked_by=body.asked_by)
         return ans.model_dump(mode="json")
+
+    @app.post("/drafts/alarm", dependencies=g)
+    async def draft_alarm(body: DescriptionIn) -> dict[str, Any]:
+        """A sentence as a draft alarm, kept in Sigint for a person to check. Seer can't turn it on."""
+        try:
+            return (await svc.draft_alarm(body.text)).model_dump(mode="json")
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        except CannotFill as e:
+            raise HTTPException(503, str(e)) from e
+        except DraftError as e:
+            raise HTTPException(502, str(e)) from e
 
     @app.get("/answers", dependencies=g)
     async def answers(case_id: str | None = None, limit: int = Query(50, ge=1, le=500)) -> list[dict[str, Any]]:

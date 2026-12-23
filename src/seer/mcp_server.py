@@ -26,6 +26,12 @@ def build_server(svc: SeerService) -> Any:
         return (await svc.ask(question, entities=entities, case_id=case_id, asked_by="mcp")).model_dump(mode="json")
 
     @mcp.tool
+    async def draft_alarm(text: str) -> dict[str, Any]:
+        """Turn a sentence such as "tell me if the garage is open for an hour" into a draft alarm in Sigint. The result lists
+        what is missing or guessed. A draft watches nothing until a person has checked it and turned it on, which no agent can."""
+        return (await svc.draft_alarm(text)).model_dump(mode="json")
+
+    @mcp.tool
     def search_lessons(query: str, entities: list[str] | None = None, limit: int = 5) -> list[dict[str, Any]]:
         """Lessons that bear on a question, best first."""
         return [x.model_dump(mode="json") for x in svc.knowledge.search(query, entities=entities, limit=limit)]

@@ -14,10 +14,11 @@ from relay import new_id
 from .bus import Bus, Outbox
 from .config import Config
 from .db import Database, dumps, iso, loads, now
+from .drafts import Drafter
 from .knowledge import Knowledge
-from .models import Answer, Lesson
+from .models import AlarmDraft, Answer, Lesson
 from .neighbors import Toolbox
-from .providers import Provider, build_provider
+from .providers import Filled, Provider, build_provider, fill
 from .recall import Connections, context_root, recall
 
 DDL = """
@@ -120,6 +121,13 @@ class SeerService:
                                                         "tools": [x["tool"] for x in ans.steps]},
                                entities=ans.entities, correlation=correlation, actor=asked_by)
         return ans
+
+    async def fill(self, task: str, text: str, schema: dict[str, Any]) -> Filled:
+        return await fill(self.provider, task, text, schema)
+
+    async def draft_alarm(self, text: str) -> AlarmDraft:
+        """Turn a sentence into a draft alarm in Sigint, for a person to check (:mod:`seer.drafts`)."""
+        return await Drafter(self).alarm(text)
 
     def answers(self, case_id: str | None = None, limit: int = 50) -> list[Answer]:
         if case_id:
