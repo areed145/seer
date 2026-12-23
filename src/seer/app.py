@@ -21,6 +21,7 @@ from .config import Config
 from .db import Database
 from .drafts import DraftError
 from .node import guard, make_bus, mount_basics
+from .process_drafts import TakenError
 from .providers import CannotFill
 from .service import SeerService
 
@@ -37,6 +38,11 @@ class AskIn(BaseModel):
 
 class DescriptionIn(BaseModel):
     text: str = Field(examples=["Tell me if the garage door is open for an hour while we're away"])
+
+
+class ProcessDescriptionIn(BaseModel):
+    process: str = Field(description="The process's name in Dispatch", examples=["alarm"])
+    text: str = Field(examples=["After triage, have ops check the house within 30 minutes"])
 
 
 class LessonIn(BaseModel):
@@ -130,6 +136,22 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
             raise HTTPException(422, str(e)) from e
         except CannotFill as e:
             raise HTTPException(503, str(e)) from e
+        except DraftError as e:
+            raise HTTPException(502, str(e)) from e
+
+    @app.post("/drafts/process", dependencies=g)
+    async def draft_process(body: ProcessDescriptionIn) -> dict[str, Any]:
+        """A sentence as a draft change to a process, kept in Dispatch for a person to check. Seer can't turn it on."""
+        try:
+            return (await svc.draft_process(body.process, body.text)).model_dump(mode="json")
+        except LookupError as e:
+            raise HTTPException(404, str(e)) from e
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        except CannotFill as e:
+            raise HTTPException(503, str(e)) from e
+        except TakenError as e:
+            raise HTTPException(409, str(e)) from e
         except DraftError as e:
             raise HTTPException(502, str(e)) from e
 

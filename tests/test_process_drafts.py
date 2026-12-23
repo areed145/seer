@@ -1,0 +1,155 @@
+"""A sentence turned into a draft change to a process (dispatch#66), with a scripted model and Dispatch."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from seer.app import create_app
+from seer.bus import MemoryBus
+from seer.db import Database
+from seer.drafts import DraftError
+from seer.process_drafts import FIRST, STAYS, WHOEVER, TakenError, apply, spell
+from seer.recall import Connections
+from seer.service import SeerService
+
+from .conftest import config
+from .test_drafts import Model
+
+TRIAGE = {"name": "triage", "title": "Accept it", "role": "on-call", "sla": "15m", "escalate_to": "ops"}
+RESPOND = {"name": "respond", "title": "Do what it says", "sla": "2h", "form": {"type": "object", "properties": {"done": {}}}}
+WHO: dict[str, dict[str, str]] = {WHOEVER: {}, "role:ops": {"role": "ops"}, "person:adam": {"person": "adam"},
+                                  "agent:seer": {"agent": "seer"}}
+
+
+def ch(do: str, step: str | None = None, **more: Any) -> dict[str, Any]:
+    return {"do": do, "step": step, "after": None, "title": None, "who": None, "minutes": None, "late": None,
+            "about": f"{do} {step or more.get('title')}", "guessed": []} | more
+
+
+class Dispatch:
+    def __init__(self) -> None:
+        self.process: dict[str, Any] = {"name": "alarm", "description": "An alarm", "can_change": True, "version": 3,
+                                        "changed": None, "draft": None, "steps": [TRIAGE, RESPOND]}
+        self.kept: list[tuple[dict[str, str], dict[str, Any]]] = []
+        self.refuses: tuple[int, str] | None = None
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/on-call":
+            return httpx.Response(200, json=[{"role": "ops", "people": ["adam"]}, {"role": "on-call", "people": ["adam"]}])
+        if req.url.path != "/api/processes/alarm":
+            return httpx.Response(404, json={"detail": "no such process"})
+        if req.method == "GET":
+            return httpx.Response(200, json=self.process)
+        if self.refuses:
+            return httpx.Response(self.refuses[0], json={"detail": self.refuses[1]})
+        self.kept.append((dict(req.url.params), json.loads(req.content)))
+        return httpx.Response(200, json={"process": "alarm", "changed": True, "version": 4, "problems": ["no"], "warnings": []})
+
+
+def seer(d: Dispatch, *changes: dict[str, Any], left_out: str = "") -> tuple[SeerService, Model]:
+    cfg, model = config(dispatch={"url": "http://dispatch"}), Model({"changes": list(changes), "left_out": left_out})
+    return SeerService(cfg, Database("memory"), MemoryBus("seer", "lake"), provider=model,
+                       links=Connections(cfg, httpx.MockTransport(d))), model
+
+
+async def test_a_sentence_becomes_a_draft_in_dispatch() -> None:
+    d = Dispatch()
+    svc, model = seer(d, ch("add", after="triage", title="Check the house", who="role:ops", minutes=30), left_out="only at night")
+    got = await svc.draft_process("alarm", " After triage, have ops check the house within 30 minutes, only at night ")
+    new = {"name": "check-the-house", "title": "Check the house", "role": "ops", "sla": "30m"}
+    assert d.kept == [({"version": "3", "by": "agent:seer"}, {"steps": [TRIAGE, new, RESPOND], "stage": "draft"})]
+    assert got.saved and got.version == 4 and got.problems == ["no"] and got.left_out == "only at night"
+    assert got.changes == [{"do": "add", "step": "check-the-house", "about": "add Check the house", "missing": [], "guessed": []}]
+    [(_, text, schema)] = model.asked
+    assert "role:ops (now: adam)" in text and "properties" not in text, "a form is only named"
+    one = schema["properties"]["changes"]["items"]["properties"]
+    assert one["step"]["anyOf"][0]["enum"] == ["triage", "respond"]
+    assert one["who"]["anyOf"][0]["enum"] == [WHOEVER, "role:ops", "role:on-call", "person:adam"]
+
+
+async def test_it_goes_on_from_its_own_draft_and_leaves_a_persons() -> None:
+    d = Dispatch()
+    d.process["draft"] = {"by": "agent:seer", "steps": [TRIAGE]}
+    svc, _ = seer(d, ch("change", "triage", minutes=60))
+    assert (await svc.draft_process("alarm", "give triage an hour")).steps == [TRIAGE | {"sla": "1h"}]
+    d.process["draft"]["by"] = "adam"
+    svc, model = seer(d)
+    with pytest.raises(TakenError, match="adam has a draft"):
+        await svc.draft_process("alarm", "give triage an hour")
+    assert not model.asked
+
+
+async def test_no_change_is_not_saved() -> None:
+    d = Dispatch()
+    got = await seer(d, ch("change", "triage", minutes=15), ch("remove", "nope"))[0].draft_process("alarm", "as it was")
+    assert not got.saved and not d.kept and got.version == 3 and got.changes == [] and got.left_out == "remove nope"
+
+
+def made(*changes: Any, steps: list[dict[str, Any]] | None = None) -> tuple[list[str], list[dict[str, Any]], list[str]]:
+    new, done, out = apply(steps or [TRIAGE, RESPOND], {"changes": list(changes)}, WHO, ["ops"], {"triage", "respond", "old"})
+    return [s["name"] for s in new], done, out
+
+
+def test_where_steps_go() -> None:
+    a, b = ch("add", after="triage", title="A"), ch("add", after="triage", title="B")
+    assert made(a, b)[0] == ["triage", "a", "b", "respond"], "two after the same step keep their order"
+    assert made(ch("add", after=FIRST, title="A"), ch("add", after=FIRST, title="B"))[0] == ["a", "b", "triage", "respond"]
+    assert made(ch("add", title="Old"), ch("add", title="old"))[0] == ["triage", "respond", "old-2", "old-3"]
+    assert made(ch("move", "respond", after=FIRST))[0] == ["respond", "triage"]
+    more = [TRIAGE, RESPOND, TRIAGE | {"name": "c"}]
+    assert made(ch("move", "c", after="triage"), ch("remove", "c"), a, steps=more)[0] == ["triage", "a", "respond"]
+    assert made(ch("move", "c", after="triage"), ch("move", "c", after=FIRST), a, steps=more)[0][:3] == ["c", "triage", "a"]
+
+
+def test_what_a_change_says() -> None:
+    def one(**say: Any) -> dict[str, Any]:
+        return apply([TRIAGE | {"form": {"type": "object"}}], {"changes": [ch("change", "triage", **say)]}, WHO, ["ops"],
+                     set())[0][0]
+
+    was = TRIAGE | {"form": {"type": "object"}}
+    assert one(title="Look  at\nit") == was | {"title": "Look at it"}
+    assert one(who="person:adam") == {k: v for k, v in was.items() if k != "role"} | {"person": "adam"}
+    assert one(who=WHOEVER) == {k: v for k, v in was.items() if k != "role"}
+    assert "sla" not in one(minutes=0) and "escalate_to" not in one(late=STAYS)
+    assert one(who="role:ghost", late="ghost", minutes=-5) == was
+
+
+def test_what_is_missing_guessed_or_cant_be_done() -> None:
+    _, [note], _ = made(ch("add", title="Check", minutes=30, guessed=["minutes", "who"]))
+    assert note["missing"] == ["who"] and note["guessed"] == ["minutes"]
+    assert made(ch("add", title="Brief", who="agent:seer"))[1][0]["missing"] == ["minutes", "late"], "an agent's needs both"
+    names, done, out = made(ch("add", title="Wait", minutes=10**7), ch("change", "triage", who="role:ghost"),
+                            ch("move", "triage", after="ghost"), ch("move", "triage", after="triage"), ch("remove", "triage"),
+                            ch("remove", "respond"), ch("remove", "wait"))
+    assert names == ["wait"] and [n["do"] for n in done] == ["add", "remove", "remove"]
+    assert out == ["a time longer than a year (add Wait)", "change triage", "move triage", "move triage", "remove wait"]
+
+
+def test_spell() -> None:
+    assert [spell(m) for m in (0.2, 30, 90, 120, 1440, 2880, 1500)] == ["1m", "30m", "90m", "2h", "1d", "2d", "25h"]
+
+
+@pytest.mark.parametrize(("process", "text", "refuses", "status"), [
+    ("alarm", " ", None, 422), ("alarm", "x" * 2001, None, 422), ("nope", "x", None, 404),
+    ("alarm", "x", (409, "changed since"), 409), ("alarm", "x", (403, "no setup"), 502)])
+def test_over_http(process: str, text: str, refuses: tuple[int, str] | None, status: int) -> None:
+    d = Dispatch()
+    d.refuses = refuses
+    svc, _ = seer(d, ch("remove", "respond"))
+    with TestClient(create_app(svc.cfg, svc)) as c:
+        r = c.post("/drafts/process", json={"process": process, "text": text})
+        assert r.status_code == status and (not refuses or refuses[1] in r.json()["detail"])
+
+
+async def test_what_cant_be_changed_and_no_dispatch() -> None:
+    d = Dispatch()
+    d.process["can_change"] = False
+    with pytest.raises(ValueError, match="can't be changed"):
+        await seer(d)[0].draft_process("alarm", "x")
+    with pytest.raises(DraftError, match="dispatch.url"):
+        await SeerService(config(), Database("memory"), MemoryBus("seer", "lake")).draft_process("alarm", "x")

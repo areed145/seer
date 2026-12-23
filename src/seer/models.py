@@ -45,6 +45,23 @@ class AlarmDraft(BaseModel):
     usage: dict[str, Any] = Field(default_factory=dict)
 
 
+class ProcessDraft(BaseModel):
+    """A change to a process that Seer made of a sentence. Dispatch keeps it as a draft, which no case follows."""
+
+    text: str
+    process: str
+    saved: bool = Field(description="Whether Dispatch has the draft. Not when the sentence came to no change")
+    version: int = Field(description="The version of the process to send back when changing it")
+    steps: list[dict[str, Any]] = Field(description="All of its steps with the changes made")
+    changes: list[dict[str, Any]] = Field(description="What was done: `do` (add, change, move, remove), `step` (its name), "
+        "`about` (the person's words), and which of `who`, `minutes` and `late` are `missing` or `guessed`")  # fmt: skip
+    left_out: str = Field("", description="What the sentence asks for that the steps can't say")
+    problems: list[str] = Field(default_factory=list, description="What keeps it from being turned on, by Dispatch")
+    warnings: list[str] = Field(default_factory=list)
+    model: str
+    usage: dict[str, Any] = Field(default_factory=dict)
+
+
 class Answer(BaseModel):
     id: str
     question: str

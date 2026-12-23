@@ -16,8 +16,9 @@ from .config import Config
 from .db import Database, dumps, iso, loads, now
 from .drafts import Drafter
 from .knowledge import Knowledge
-from .models import AlarmDraft, Answer, Lesson
+from .models import AlarmDraft, Answer, Lesson, ProcessDraft
 from .neighbors import Toolbox
+from .process_drafts import ProcessDrafter
 from .providers import Filled, Provider, build_provider, fill
 from .recall import Connections, context_root, recall
 
@@ -128,6 +129,10 @@ class SeerService:
     async def draft_alarm(self, text: str) -> AlarmDraft:
         """Turn a sentence into a draft alarm in Sigint, for a person to check (:mod:`seer.drafts`)."""
         return await Drafter(self).alarm(text)
+
+    async def draft_process(self, process: str, text: str) -> ProcessDraft:
+        """Turn a sentence into a draft change to a process in Dispatch (:mod:`seer.process_drafts`)."""
+        return await ProcessDrafter(self).draft(process, text)
 
     def answers(self, case_id: str | None = None, limit: int = 50) -> list[Answer]:
         if case_id:
