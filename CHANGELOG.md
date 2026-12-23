@@ -13,6 +13,9 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- Seer turns a sentence into a draft alarm in Sigint, for a person to check: `POST /drafts/alarm`, the MCP tool `draft_alarm` and
+  `seer draft`. It says what is missing, what it guessed and what an alarm can't say. Needs `lattice.url` and the new
+  `sigint.url`, and a provider with `fill`, which `anthropic` has (areed145/relay#226).
 - `0` in the terminal console goes to another piece's, in the same browser tab, once `OPS_OS_LINKS` says where the pieces are
   (areed145/relay#193, #16). A phone's key bar has a button for it.
 - A terminal console: `seer` with no command, and in the browser at `/`, on a computer or a phone. It shows answers with what they drew on, and lessons. It asks questions, follows up, keeps an answer as a lesson, and adds, edits and forgets lessons. The web page moves to `/web`. `http.console`, `http.console_sign_in`, `http.console_person`, `http.console_act` and `http.consoles` set how it is served. Opened without a sign-in it only shows things (#13).

@@ -8,6 +8,7 @@
 | `GET /web` | The [web page](console.md#the-web-page) |
 | `GET`, `POST /terminal/session`, `/terminal/ws` | How the console's page signs in and runs; not for other callers |
 | `POST /ask` | `question`, `entities`, `context`, `case_id`, `asked_by`; returns the answer, with the `lessons` it cites and every lesson `recalled` (why it was picked, and whether it applies) |
+| `POST /drafts/alarm` | `text`, a sentence; returns the [draft alarm](../explanation/drafts.md): its `id` in Sigint (null when nothing to watch was found, so it wasn't saved), the `alarm`, each of its `conditions` as a form has it (`reading`, `kind`, `limit`, `lasting`, `not`, `about`, and what is `missing` or `guessed` in it), the form's fields that are `missing` or `guessed`, what was `left_out`, and Sigint's `note`. 422 without a text, 503 when the provider can't draft or its model is away, 502 when Lattice or Sigint is |
 | `GET /answers?case_id=&limit=` | Answers, newest first |
 | `GET /answers/{id}` | One answer |
 | `GET /lessons?q=&entity=&limit=` | All lessons, or the ones that match |

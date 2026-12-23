@@ -38,7 +38,7 @@ class Connections:
         self._transport = transport
         self._clients: dict[str, httpx.AsyncClient] = {}
 
-    def _client(self, url: str, token: str | None, timeout: float) -> httpx.AsyncClient:
+    def client(self, url: str, token: str | None, timeout: float) -> httpx.AsyncClient:
         if url not in self._clients:
             headers = {"Authorization": f"Bearer {token}"} if token else {}
             self._clients[url] = httpx.AsyncClient(base_url=url.rstrip("/"), headers=headers, timeout=timeout,
@@ -50,7 +50,7 @@ class Connections:
         link = self.cfg.lattice
         if not link.url or not entities:
             return None
-        http = self._client(link.url, link.token, link.timeout)
+        http = self.client(link.url, link.token, link.timeout)
         out = Around()
         try:
             for e in entities:
@@ -73,7 +73,7 @@ class Connections:
         if not link.url:
             return False
         try:
-            r = await self._client(link.url, link.token, 10).get("/cases", params={"state": "open", "entity": entity, "limit": 1})
+            r = await self.client(link.url, link.token, 10).get("/cases", params={"state": "open", "entity": entity, "limit": 1})
             r.raise_for_status()
             return bool(r.json())
         except (httpx.HTTPError, ValueError) as err:

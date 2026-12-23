@@ -7,6 +7,7 @@ Seer ships ``echo``, which answers from the lessons alone with no model (for tes
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
@@ -47,8 +48,24 @@ class Reply:
     steps: list[dict[str, Any]] = field(default_factory=list)
 
 
+@dataclass
+class Filled:
+    """A form a model filled in."""
+
+    data: dict[str, Any]
+    model: str
+    usage: dict[str, Any] = field(default_factory=dict)
+
+
+class CannotFill(Exception):
+    """The provider has no model that fills in forms, or the model gave nothing that can be used."""
+
+
 class Provider(Protocol):
-    """A model behind Seer's answers. ``tools`` is the neighbors' MCP tools; a provider may ignore it."""
+    """A model behind Seer's answers. ``tools`` is the neighbors' MCP tools; a provider may ignore it.
+
+    One that drafts too has ``async fill(task, text, schema) -> Filled``: ``text`` turned into JSON that fits ``schema``, as
+    ``task`` says. Without it Seer answers and doesn't draft."""
 
     name: str
 
@@ -163,6 +180,41 @@ class AnthropicProvider:
                 results.append({"type": "text", "text": "That was the last tool turn: answer now from what you have."})
             messages.append({"role": "user", "content": results})
             turn += 1
+
+    async def fill(self, task: str, text: str, schema: dict[str, Any]) -> Filled:
+        from anthropic import APIError
+
+        kw: dict[str, Any] = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"} if self.fallbacks else {}
+        try:
+            msg = await self._get_client().beta.messages.create(
+                model=self.model, max_tokens=self.max_tokens, system=task, thinking={"type": "adaptive"},
+                output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": schema}},
+                messages=[{"role": "user", "content": text}], **kw)
+        except APIError as e:
+            raise CannotFill(f"the model can't be reached: {e.message}") from e
+        except TypeError as e:  # what the SDK raises without a key or a sign-in
+            if "authentication" not in str(e):
+                raise
+            raise CannotFill("Seer has no key for its model") from e
+        if msg.stop_reason != "end_turn":  # refused, cut off, or it never fit the form
+            raise CannotFill(f"the model gave nothing to use ({msg.stop_reason})")
+        texts = [b.text for b in msg.content if getattr(b, "type", "") == "text"]
+        try:
+            data = json.loads(texts[-1])
+        except (IndexError, ValueError) as e:
+            raise CannotFill("the model gave nothing to use") from e
+        if not isinstance(data, dict):
+            raise CannotFill("the model gave nothing to use")
+        return Filled(data, msg.model, {"input_tokens": msg.usage.input_tokens, "output_tokens": msg.usage.output_tokens})
+
+
+async def fill(provider: Provider, task: str, text: str, schema: dict[str, Any]) -> Filled:
+    """Have the provider fill in a form."""
+    does = getattr(provider, "fill", None)
+    if does is None:
+        raise CannotFill(f"Seer has no model that can do this (its provider is {provider.name})")
+    got: Filled = await does(task, text, schema)
+    return got
 
 
 def build_provider(raw: dict[str, Any]) -> Provider:

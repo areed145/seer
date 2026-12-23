@@ -20,12 +20,13 @@ provider: {type: anthropic, model: claude-opus-5-5, effort: high, max_tokens: 16
 lessons_per_answer: 5
 dispatch: {url: "http://dispatch.local:8100", token: "${DISPATCH_TOKEN}", agent: seer, poll: 15s}
 lattice: {url: "http://lattice.local:8095", namespace: home, token: "${LATTICE_TOKEN}", timeout: 5}   # optional: pick lessons by what connects to what
+sigint: {url: "http://sigint.local:8000", token: "${SEER_SIGINT_TOKEN}", timeout: 30}   # optional: draft alarms (needs lattice too)
 neighbors:                               # MCP servers Seer reads while it answers; see Tools over the other pieces
   - {name: dispatch, url: "http://dispatch.local:8101/mcp", tools: [list_processes, get_case, open_cases, my_work]}
   - {name: helm, url: "http://helm.local:8103/mcp", token: "${SEER_HELM_TOKEN}", tools: [policies, preview, request_command, get_command, pending_commands]}
 ```
 
-`${NAME}` in `http.token` reads the environment, and Seer won't start if it isn't set. `${NAME}` in the `token` of `dispatch`, `lattice` or a neighbor reads the environment, so secrets stay out of the file.
+`${NAME}` in `http.token` reads the environment, and Seer won't start if it isn't set. `${NAME}` in the `token` of `dispatch`, `lattice`, `sigint` or a neighbor reads the environment, so secrets stay out of the file.
 
 | Variable | Sets |
 |---|---|

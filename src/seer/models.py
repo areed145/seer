@@ -28,6 +28,23 @@ class RecalledLesson(Lesson):
     applies: bool = True
 
 
+class AlarmDraft(BaseModel):
+    """An alarm Seer made of a sentence, for a person to check. Sigint keeps it as a draft, which watches nothing."""
+
+    text: str
+    id: str | None = Field(None, description="The draft in Sigint, or null when it wasn't saved: no reading was found")
+    alarm: dict[str, Any] = Field(description="The alarm as Sigint takes it, as far as it goes")
+    missing: list[str] = Field(description="The form's fields a person still has to fill in")
+    conditions: list[dict[str, Any]] = Field(default_factory=list, description="Each condition as a form has it, which can say "
+        "what an unfinished alarm can't: `reading` (null when none was found), `kind`, `limit`, `lasting`, `not`, `about` (the "
+        "person's words), and what is `missing` or `guessed` in it")  # fmt: skip
+    guessed: list[str] = Field(default_factory=list, description="Fields Seer chose or worded without the sentence saying so")
+    left_out: str = Field("", description="What the sentence asks for that an alarm can't say")
+    note: str | None = Field(None, description="What Sigint says the draft still needs")
+    model: str
+    usage: dict[str, Any] = Field(default_factory=dict)
+
+
 class Answer(BaseModel):
     id: str
     question: str
