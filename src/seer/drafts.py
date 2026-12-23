@@ -122,12 +122,21 @@ def condition(c: dict[str, Any], reading: dict[str, Any] | None, missing: list[s
     return out | {"limit": {"low" if kind == "below" else "high": limit} | ({"on_delay": lasting} if lasting else {})}
 
 
+def rows_of(got: dict[str, Any]) -> list[dict[str, Any]]:
+    """The conditions filled in, with what the alarm is about first: that can't be a not."""
+    return sorted((c for c in got.get("conditions") or [] if isinstance(c, dict)), key=lambda c: bool(c.get("not")))
+
+
+def first_of(got: dict[str, Any]) -> dict[str, Any] | None:
+    """The first condition in the form's words. An alarm can't say "above" without a limit, and the form can."""
+    return next(({"kind": c.get("kind"), "limit": c.get("limit"), "lasting": lasts(c.get("minutes"))} for c in rows_of(got)), None)
+
+
 def alarm_of(got: dict[str, Any], readings: dict[str, dict[str, Any]], modes: list[str]) -> tuple[dict[str, Any], list[str]]:
     """What the model filled in, as one alarm in Sigint's words, and the form's fields that are still missing. The model's word is
     taken for nothing that can be checked: a reading or a mode that wasn't offered counts as missing."""
     missing: list[str] = []
-    rows = [c for c in got.get("conditions") or [] if isinstance(c, dict)]
-    rows.sort(key=lambda c: bool(c.get("not")))  # what it is about comes first, and can't be a not
+    rows = rows_of(got)
     parts = [(c, condition(c, readings.get(str(c.get("reading"))), missing)) for c in rows]
     alarm: dict[str, Any] = {"stage": "draft"}
     if not parts:
@@ -189,7 +198,7 @@ class Drafter:
         got = await self.svc.fill(FILL, ask, form(list(keyed), modes))
         alarm, missing = alarm_of(got.data, keyed, modes)
         guessed = [g for g in dict.fromkeys(got.data.get("guessed") or []) if g in GUESSABLE and g not in missing]
-        draft = AlarmDraft(text=said, alarm=alarm, missing=missing, model=got.model, guessed=guessed,
+        draft = AlarmDraft(text=said, alarm=alarm, missing=missing, model=got.model, guessed=guessed, first=first_of(got.data),
                            left_out=str(got.data.get("left_out") or "").strip(),
                            usage={k: first.usage.get(k, 0) + got.usage.get(k, 0) for k in ("input_tokens", "output_tokens")})
         if "reading" not in missing:

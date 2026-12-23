@@ -119,6 +119,7 @@ async def test_what_is_not_there_is_missing_and_nothing_is_saved() -> None:
     p = Pieces()
     svc, model = seer(p, {"things": ["sauna"]}, BLANK | {"conditions": [cond("r9", "above", 200)], "summary": "Sauna too hot"})
     d = await svc.draft_alarm("the sauna is over 200")
+    assert d.first == {"kind": "above", "limit": 200, "lasting": None}  # the form can still start from it
     assert d.id is None and p.kept == {} and "reading" in d.missing and "entity" not in d.alarm
     assert "none were found" in model.asked[1][1]
 
