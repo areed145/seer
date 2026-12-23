@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import random
 from typing import Any
 
 import httpx
@@ -119,6 +120,36 @@ def test_the_order_changes_are_listed_in_makes_no_difference() -> None:
     assert names == ["triage", "respond"] and [n["do"] for n in done] == ["remove"]
 
 
+def test_a_move_and_a_change_in_one_are_both_made() -> None:
+    for do in ("move", "change"):
+        new, done, out = apply([TRIAGE, RESPOND], {"changes": [
+            ch(do, "triage", after="respond", minutes=30, guessed=["minutes"])]},
+                               WHO, ["ops"], set())
+        assert new == [RESPOND, TRIAGE | {"sla": "30m"}] and out == []
+        assert [(n["do"], n["guessed"]) for n in done] == [("change", ["minutes"]), ("move", [])]
+    assert made(ch("change", "triage", minutes=30, after="ghost"))[2] == ["place (change triage)"]
+    assert made(ch("change", "triage", title="New", minutes=-5))[2] == ["minutes (change triage)"]
+
+
+def test_steps_follow_the_ones_they_name_however_many_move() -> None:
+    four = [{"name": n} for n in "abcd"]
+    moves = [ch("move", "a", after="b"), ch("move", "b", after="d")]
+    assert made(*moves, steps=four)[0] == made(*moves[::-1], steps=four)[0] == ["c", "d", "b", "a"]
+    x, y = ch("add", after="b", title="X"), ch("add", after="c", title="Y")
+    assert made(ch("move", "b", after="c"), x, y, steps=four[:3])[0] == made(x, ch("move", "b", after="c"), y, steps=four[:3])[0]
+    assert made(ch("move", "a", after="b"), ch("move", "b", after="a"), steps=four)[0::2] == (["b", "a", "c", "d"], ["move b"])
+    assert made(ch("move", "a", after="b"), ch("move", "a", after=FIRST), steps=four) == (list("abcd"), [], []), "back again"
+    rnd = random.Random(1)
+    for _ in range(3000):
+        said = [ch(rnd.choice(["add", "move", "remove"]), rnd.choice("abcd"), title="N", after=rnd.choice([FIRST, *"abcd"]))
+                for _ in range(rnd.randint(1, 5))]
+        names, done, _ = made(*said, steps=four)
+        assert len({*names}) == len(names) > 0
+        moved = {c["step"] for c in said if c["do"] == "move"}
+        assert [n for n in names if n in "abcd" and n not in moved] == [n for n in "abcd" if n in names and n not in moved]
+        assert {n["step"] for n in done if n["do"] != "remove"} <= {*names}
+
+
 def test_what_a_model_says_badly_is_no_error() -> None:
     names, done, out = made(5, {"do": "explode", "about": "boom"}, ch("add", title="Look \ud83d", guessed=5, about="\ud83d"))
     assert names == ["triage", "respond", "look"] and out == ["boom"]
@@ -149,7 +180,7 @@ def test_what_is_missing_guessed_or_cant_be_done() -> None:
                             ch("move", "triage", after="ghost"), ch("move", "triage", after="triage"), ch("remove", "triage"),
                             ch("remove", "respond"), ch("remove", "wait"))
     assert names == ["wait"] and [n["do"] for n in done] == ["add", "remove", "remove"]
-    assert out == ["change triage", "move triage", "move triage", "a time longer than a year (add Wait)", "remove wait"]
+    assert out == ["a time longer than a year (add Wait)", "change triage", "move triage", "move triage", "remove wait"]
 
 
 def test_spell() -> None:

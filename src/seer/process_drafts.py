@@ -30,7 +30,7 @@ YEAR = 366 * 1440  # minutes, the longest Dispatch takes
 FIRST = "(first)"  # before every step
 WHOEVER = "whoever has the case"
 STAYS = "nobody else"
-DOES = ["change", "move", "add", "remove"]  # in the order they are made, whatever the order they are listed in
+DOES = ["add", "change", "move", "remove"]
 MAY_GUESS = ["who", "minutes", "late"]
 
 TASK = """A person says how the steps of a process should change. A process is the list of steps every new case goes through,
@@ -40,7 +40,7 @@ one after the other. List the changes that make it so. A person checks them befo
 - do: add a new step, change what a step says, move it, or remove it.
 - step: the name of the step to change, move or remove. null for a new one.
 - after: the step that a new or moved step comes after, or "(first)". New steps with the same after stay in the order you list
-  them. null when you change or remove one.
+  them. For a change, null unless it moves too. null when you remove one.
 - title: what is to be done, short, in the person's words, such as "Check the house". For a change, null unless it is reworded.
 - who: pick from the list. A role is whoever holds it at the time. "whoever has the case" is the person who accepted it. For a
   change, null when it stays. For a new step, null when the person didn't say, or named someone who isn't in the list.
@@ -110,80 +110,107 @@ def _fill(step: dict[str, Any], c: dict[str, Any], who: dict[str, dict[str, str]
     return said
 
 
+def _order(steps: list[str], after: dict[str, str]) -> list[str]:
+    """Every step in its place: the ones that weren't placed as they were, and each other one after the step it names, behind
+    those placed there before it."""
+    behind: dict[str, list[str]] = {}
+    for name, anchor in after.items():
+        behind.setdefault(anchor, []).append(name)
+    out: list[str] = []
+    todo = [*behind.get(FIRST, []), *(s for s in steps if s not in after)][::-1]
+    while todo:
+        out.append(todo.pop())
+        todo += behind.get(out[-1], [])[::-1]
+    return out
+
+
 def apply(steps: list[dict[str, Any]], got: dict[str, Any], who: dict[str, dict[str, str]], roles: list[str],
           taken: set[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
     """The steps with the changes made, what was done to each, and what couldn't be, in the person's words. The model's word is
     taken for nothing that can be checked. ``taken`` are names a new step can't have.
 
-    Steps are moved before new ones are put in and taken out last, so a new step lands after the one it names wherever that goes,
-    and in the place of one it replaces."""
-    steps = [dict(s) for s in steps]
+    Where steps go is worked out once, from what comes after what, and steps are taken out last. So a new step goes along with
+    the one it comes after, and takes the place of one it replaces."""
+    was = [s["name"] for s in steps]
+    now = {s["name"]: dict(s) for s in steps}
+    after: dict[str, str] = {}  # what each new or moved step comes after
+    gone: list[tuple[str, dict[str, Any], str]] = []
     done: list[dict[str, Any]] = []
     out: list[str] = []
-    last: dict[str, str] = {}  # the step that the next one with the same `after` follows
 
-    def at(name: Any) -> int | None:
-        return next((i for i, s in enumerate(steps) if s["name"] == name), None)
+    def place(name: str, c: dict[str, Any]) -> bool:
+        """Put a step after another. False when there is no such step, or when that one comes after this one itself."""
+        to = up = str(c.get("after"))
+        while up in after and up != name:
+            up = after[up]
+        if (to != FIRST and to not in was) or up == name:
+            return False
+        after.pop(name, None)
+        after[name] = to
+        return True
 
-    def take(i: int) -> dict[str, Any]:
-        step = steps.pop(i)
-        for after in [a for a, name in last.items() if step["name"] in (a, name)]:
-            del last[after]
-        return step
-
-    def put(step: dict[str, Any], after: str) -> None:
-        here = at(last.get(after, after))
-        steps.insert(0 if here is None else here + 1, step)
-        last[after] = step["name"]
-
-    changes = [c for c in _list(got.get("changes")) if isinstance(c, dict)]
-    out += [_text(c.get("about")) or "one more change" for c in changes if c.get("do") not in DOES]
-    for c in sorted((c for c in changes if c.get("do") in DOES), key=lambda c: DOES.index(c["do"])):
-        do, about, after = c.get("do"), _text(c.get("about")), str(c.get("after") or "")
-        note: dict[str, Any] = {"do": do, "step": None, "about": about, "missing": [], "guessed": []}
-        there = after == FIRST or at(after) is not None
-        i = at(c.get("step"))
-        long = _number(c.get("minutes")) and c["minutes"] > YEAR
+    for c in _list(got.get("changes")):
+        if not isinstance(c, dict):
+            continue
+        do, about, name = c.get("do"), _text(c.get("about")), str(c.get("step") or "")
+        mine: list[dict[str, Any]] = []  # what this change did to the step's own words
+        note: dict[str, Any] = {"do": do, "step": name, "about": about, "missing": [], "guessed": []}
+        placed = False
         if do == "add" and (title := _text(c.get("title")) or about):
             base = slug(title)
             name = next(n for k in range(1, 1000) if (n := base if k == 1 else f"{base}-{k}") not in taken)
             taken.add(name)
-            step = {"name": name, "title": title}
-            said = _fill(step, c, who, roles)
+            now[name] = {"name": name, "title": title}
+            said = _fill(now[name], c, who, roles)
             # who it goes to when time runs out is only asked where it can't be turned on without: an agent's step
-            note["missing"] = [k for k in ("who", "minutes", *(["late"] if "agent" in step else [])) if k not in said]
-            if there:
-                put(step, after)
-            else:
-                steps.append(step)
+            note["missing"] = [k for k in ("who", "minutes", *(["late"] if "agent" in now[name] else [])) if k not in said]
+            if not (placed := place(name, c)):
                 note["missing"].append("place")
-        elif do == "change" and i is not None:
-            name, was = steps[i]["name"], dict(steps[i])
-            said = _fill(steps[i], c, who, roles)
-            if steps[i] == was:
-                if not said or long:
-                    out.append(about or f"a change to {was.get('title') or name}")
+            mine = [note | {"step": name}]
+            done += mine
+        elif do in ("change", "move") and name in was:
+            before = dict(now[name])
+            said = _fill(now[name], c, who, roles)
+            placed = c.get("after") is not None and place(name, c)
+            if now[name] != before:
+                mine = [note | {"do": "change"}]
+                done += mine
+            if placed:
+                done.append(note | {"do": "move"})
+            if not said and not placed:
+                out.append(about or f"a change to {before.get('title') or name}")
                 continue
-        elif do == "move" and i is not None and there and after != c["step"]:
-            name, said, was_at = steps[i]["name"], [], [s["name"] for s in steps]
-            put(take(i), after)
-            if [s["name"] for s in steps] == was_at:
-                continue
-        elif do == "remove" and i is not None and len(steps) > 1:
-            name, said = take(i)["name"], []
-            done = [d for d in done if d["step"] != name]
-        else:
-            out.append(about or f"one more change ({do})")
+        elif do == "remove" and name in was:
+            gone.append((name, note, about))
             continue
-        lost = [k for k in ("who", "late") if c.get(k) is not None and k not in [*said, *note["missing"]]]
-        if do in ("add", "change") and lost:  # it named someone who wasn't offered
-            out.append(f"{' and '.join(lost)} ({about})" if about else " and ".join(lost))
+        else:
+            out.append(about or "one more change")
+            continue
+        long = _number(c.get("minutes")) and c["minutes"] > YEAR
+        lost = [k for k in ("who", "minutes", "late") if c.get(k) is not None and k not in [*said, *note["missing"]]]
+        if do != "add" and (c.get("after") is not None or do == "move") and not placed:
+            lost.append("place")
         if long:
+            lost = [k for k in lost if k != "minutes"]
             out.append(f"a time longer than a year ({about})" if about else "a time longer than a year")
-        note["step"] = name
-        note["guessed"] = [g for g in MAY_GUESS if g in _list(c.get("guessed")) and g in said]
-        done.append(note)
-    return steps, done, out
+        if lost:  # it named someone or somewhere that wasn't offered
+            out.append(f"{' and '.join(lost)} ({about})" if about else " and ".join(lost))
+        for d in mine:
+            d["guessed"] = [g for g in MAY_GUESS if g in _list(c.get("guessed")) and g in said]
+
+    out_of: set[str] = set()
+    for name, note, about in gone:
+        if name in out_of:
+            continue
+        if len(now) - len(out_of) > 1:
+            out_of.add(name)
+            done = [*(d for d in done if d["step"] != name), note]
+        else:
+            out.append(about or f"taking out {now[name].get('title') or name}")
+    order = [n for n in _order([*was, *(n for n in now if n not in was)], after) if n not in out_of]
+    if [n for n in order if n in was] == [n for n in was if n not in out_of]:  # they are where they were
+        done = [d for d in done if d["do"] != "move"]
+    return [now[n] for n in order], done, out
 
 
 class ProcessDrafter:
