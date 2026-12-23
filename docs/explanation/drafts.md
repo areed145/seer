@@ -34,7 +34,7 @@ makes in Conn's picture of it. This takes one call to the model, which sees the 
   changes. Every other step stays as it was, forms included.
 - **Only people, roles and agents that Dispatch knows can be given a step.** Anyone else is `left_out`, and the step's `who` is
   `missing`.
-- **What the sentence doesn't say of a new step is `missing`:** who does it and how long they have. An agent's step also needs
+- **What the sentence doesn't say of a new step is `missing`:** who does it, how long they have, and where it goes, which is last until a person moves it. An agent's step also needs
   someone it goes to when time runs out.
 - **What steps can't say is `left_out`,** such as a step only at night.
 - **It goes on from Seer's own draft,** so a second sentence adds to the first. A draft that a person made or edited is theirs:

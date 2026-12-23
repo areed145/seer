@@ -30,7 +30,7 @@ YEAR = 366 * 1440  # minutes, the longest Dispatch takes
 FIRST = "(first)"  # before every step
 WHOEVER = "whoever has the case"
 STAYS = "nobody else"
-DOES = ["add", "change", "move", "remove"]
+DOES = ["change", "move", "add", "remove"]  # in the order they are made, whatever the order they are listed in
 MAY_GUESS = ["who", "minutes", "late"]
 
 TASK = """A person says how the steps of a process should change. A process is the list of steps every new case goes through,
@@ -77,7 +77,12 @@ def spell(minutes: float) -> str:
 
 
 def _text(x: Any, most: int = 200) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", x if isinstance(x, str) else "")).strip()[:most].strip()
+    said = x.encode("utf-8", "ignore").decode() if isinstance(x, str) else ""  # half an emoji can't be sent on
+    return re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", said)).strip()[:most].strip()
+
+
+def _list(x: Any) -> list[Any]:
+    return x if isinstance(x, list) else []
 
 
 def _fill(step: dict[str, Any], c: dict[str, Any], who: dict[str, dict[str, str]], roles: list[str]) -> list[str]:
@@ -108,7 +113,10 @@ def _fill(step: dict[str, Any], c: dict[str, Any], who: dict[str, dict[str, str]
 def apply(steps: list[dict[str, Any]], got: dict[str, Any], who: dict[str, dict[str, str]], roles: list[str],
           taken: set[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
     """The steps with the changes made, what was done to each, and what couldn't be, in the person's words. The model's word is
-    taken for nothing that can be checked. ``taken`` are names a new step can't have."""
+    taken for nothing that can be checked. ``taken`` are names a new step can't have.
+
+    Steps are moved before new ones are put in and taken out last, so a new step lands after the one it names wherever that goes,
+    and in the place of one it replaces."""
     steps = [dict(s) for s in steps]
     done: list[dict[str, Any]] = []
     out: list[str] = []
@@ -119,7 +127,7 @@ def apply(steps: list[dict[str, Any]], got: dict[str, Any], who: dict[str, dict[
 
     def take(i: int) -> dict[str, Any]:
         step = steps.pop(i)
-        for after in [a for a, name in last.items() if name == step["name"]]:
+        for after in [a for a, name in last.items() if step["name"] in (a, name)]:
             del last[after]
         return step
 
@@ -128,9 +136,9 @@ def apply(steps: list[dict[str, Any]], got: dict[str, Any], who: dict[str, dict[
         steps.insert(0 if here is None else here + 1, step)
         last[after] = step["name"]
 
-    for c in got.get("changes") or []:
-        if not isinstance(c, dict):
-            continue
+    changes = [c for c in _list(got.get("changes")) if isinstance(c, dict)]
+    out += [_text(c.get("about")) or "one more change" for c in changes if c.get("do") not in DOES]
+    for c in sorted((c for c in changes if c.get("do") in DOES), key=lambda c: DOES.index(c["do"])):
         do, about, after = c.get("do"), _text(c.get("about")), str(c.get("after") or "")
         note: dict[str, Any] = {"do": do, "step": None, "about": about, "missing": [], "guessed": []}
         there = after == FIRST or at(after) is not None
@@ -148,6 +156,7 @@ def apply(steps: list[dict[str, Any]], got: dict[str, Any], who: dict[str, dict[
                 put(step, after)
             else:
                 steps.append(step)
+                note["missing"].append("place")
         elif do == "change" and i is not None:
             name, was = steps[i]["name"], dict(steps[i])
             said = _fill(steps[i], c, who, roles)
@@ -156,17 +165,23 @@ def apply(steps: list[dict[str, Any]], got: dict[str, Any], who: dict[str, dict[
                     out.append(about or f"a change to {was.get('title') or name}")
                 continue
         elif do == "move" and i is not None and there and after != c["step"]:
-            name, said = steps[i]["name"], []
+            name, said, was_at = steps[i]["name"], [], [s["name"] for s in steps]
             put(take(i), after)
+            if [s["name"] for s in steps] == was_at:
+                continue
         elif do == "remove" and i is not None and len(steps) > 1:
             name, said = take(i)["name"], []
+            done = [d for d in done if d["step"] != name]
         else:
             out.append(about or f"one more change ({do})")
             continue
+        lost = [k for k in ("who", "late") if c.get(k) is not None and k not in [*said, *note["missing"]]]
+        if do in ("add", "change") and lost:  # it named someone who wasn't offered
+            out.append(f"{' and '.join(lost)} ({about})" if about else " and ".join(lost))
         if long:
             out.append(f"a time longer than a year ({about})" if about else "a time longer than a year")
         note["step"] = name
-        note["guessed"] = [g for g in MAY_GUESS if g in (c.get("guessed") or []) and g in said]
+        note["guessed"] = [g for g in MAY_GUESS if g in _list(c.get("guessed")) and g in said]
         done.append(note)
     return steps, done, out
 
@@ -178,7 +193,7 @@ class ProcessDrafter:
         self.svc, self.link = svc, svc.cfg.dispatch
 
     async def draft(self, process: str, text: str) -> ProcessDraft:
-        said = text.strip()
+        said = text.encode("utf-8", "ignore").decode().strip()
         if not said:
             raise ValueError("say what should change")
         if len(said) > LONGEST:
@@ -237,4 +252,6 @@ class ProcessDrafter:
             raise LookupError(why)
         if r.status_code == 409:
             raise TakenError(why)
+        if r.status_code == 422:
+            raise ValueError(f"Dispatch can't keep these steps: {why}")
         raise DraftError(f"Dispatch didn't {'keep the draft' if method == 'PUT' else 'answer'}: {why}")

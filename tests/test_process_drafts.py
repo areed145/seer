@@ -106,6 +106,28 @@ def test_where_steps_go() -> None:
     assert made(ch("move", "c", after="triage"), ch("move", "c", after=FIRST), a, steps=more)[0][:3] == ["c", "triage", "a"]
 
 
+def test_the_order_changes_are_listed_in_makes_no_difference() -> None:
+    more = [TRIAGE, TRIAGE | {"name": "check"}, RESPOND]
+    add = ch("add", after="check", title="Call")
+    for said in ([ch("remove", "check"), add], [add, ch("remove", "check")]):
+        assert made(*said, steps=more)[0] == ["triage", "call", "respond"], "it takes the place of the one it replaces"
+    assert made(ch("remove", "triage"), ch("add", after="triage", title="Look"), steps=[TRIAGE])[0] == ["look"]
+    assert made(ch("remove", "check"), ch("move", "respond", after=FIRST), steps=more)[0] == ["respond", "triage"]
+    for said in ([add, ch("move", "check", after=FIRST)], [ch("move", "check", after=FIRST), add]):
+        assert made(*said, steps=more)[0] == ["check", "call", "triage", "respond"], "it goes along"
+    names, done, _ = made(ch("remove", "check"), ch("change", "check", minutes=5), steps=more)
+    assert names == ["triage", "respond"] and [n["do"] for n in done] == ["remove"]
+
+
+def test_what_a_model_says_badly_is_no_error() -> None:
+    names, done, out = made(5, {"do": "explode", "about": "boom"}, ch("add", title="Look \ud83d", guessed=5, about="\ud83d"))
+    assert names == ["triage", "respond", "look"] and out == ["boom"]
+    assert done == [{"do": "add", "step": "look", "about": "", "missing": ["who", "minutes", "place"], "guessed": []}]
+    assert apply([TRIAGE], {"changes": 5}, WHO, [], set()) == ([TRIAGE], [], [])
+    assert made(ch("move", "respond", after="triage"))[1:] == ([], []), "it is there already"
+    assert made(ch("change", "triage", title="New", who="role:ghost", late="ghost"))[2] == ["who and late (change triage)"]
+
+
 def test_what_a_change_says() -> None:
     def one(**say: Any) -> dict[str, Any]:
         return apply([TRIAGE | {"form": {"type": "object"}}], {"changes": [ch("change", "triage", **say)]}, WHO, ["ops"],
@@ -120,14 +142,14 @@ def test_what_a_change_says() -> None:
 
 
 def test_what_is_missing_guessed_or_cant_be_done() -> None:
-    _, [note], _ = made(ch("add", title="Check", minutes=30, guessed=["minutes", "who"]))
+    _, [note], _ = made(ch("add", title="Check", after="triage", minutes=30, guessed=["minutes", "who"]))
     assert note["missing"] == ["who"] and note["guessed"] == ["minutes"]
-    assert made(ch("add", title="Brief", who="agent:seer"))[1][0]["missing"] == ["minutes", "late"], "an agent's needs both"
+    assert made(ch("add", title="Brief", after=FIRST, who="agent:seer"))[1][0]["missing"] == ["minutes", "late"]
     names, done, out = made(ch("add", title="Wait", minutes=10**7), ch("change", "triage", who="role:ghost"),
                             ch("move", "triage", after="ghost"), ch("move", "triage", after="triage"), ch("remove", "triage"),
                             ch("remove", "respond"), ch("remove", "wait"))
     assert names == ["wait"] and [n["do"] for n in done] == ["add", "remove", "remove"]
-    assert out == ["a time longer than a year (add Wait)", "change triage", "move triage", "move triage", "remove wait"]
+    assert out == ["change triage", "move triage", "move triage", "a time longer than a year (add Wait)", "remove wait"]
 
 
 def test_spell() -> None:
@@ -136,7 +158,7 @@ def test_spell() -> None:
 
 @pytest.mark.parametrize(("process", "text", "refuses", "status"), [
     ("alarm", " ", None, 422), ("alarm", "x" * 2001, None, 422), ("nope", "x", None, 404),
-    ("alarm", "x", (409, "changed since"), 409), ("alarm", "x", (403, "no setup"), 502)])
+    ("alarm", "x", (409, "changed since"), 409), ("alarm", "x", (422, "31 steps"), 422), ("alarm", "x", (403, "no setup"), 502)])
 def test_over_http(process: str, text: str, refuses: tuple[int, str] | None, status: int) -> None:
     d = Dispatch()
     d.refuses = refuses
