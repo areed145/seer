@@ -20,7 +20,10 @@ The model is asked twice and is given no tools. Seer does the looking up, so:
 - **What the sentence doesn't say stays open.** A limit nobody named is `missing`, not filled in with a usual one. What
   Seer worded or chose itself is `guessed`, so the person knows what to look at. Who hears about it is always the person's
   to say, in Dispatch.
-- **What an alarm can't say is `left_out`,** such as "after dark" when nothing measures the light.
+- **What the alarm doesn't say is `left_out`,** such as "after dark" when nothing measures the light, a condition for which no
+  reading was found, or a trend joined to another condition, which Sigint can't do.
+
+Seer looks in the one namespace in `lattice.namespace`, at up to 20 things for each name in the sentence.
 
 ## What Seer can't do
 

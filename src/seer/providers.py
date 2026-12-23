@@ -192,6 +192,10 @@ class AnthropicProvider:
                 messages=[{"role": "user", "content": text}], **kw)
         except APIError as e:
             raise CannotFill(f"the model can't be reached: {e.message}") from e
+        except TypeError as e:  # what the SDK raises without a key or a sign-in
+            if "authentication" not in str(e):
+                raise
+            raise CannotFill("Seer has no key for its model") from e
         if msg.stop_reason != "end_turn":  # refused, cut off, or it never fit the form
             raise CannotFill(f"the model gave nothing to use ({msg.stop_reason})")
         texts = [b.text for b in msg.content if getattr(b, "type", "") == "text"]

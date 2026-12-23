@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from seer.app import create_app
 from seer.bus import MemoryBus
 from seer.db import Database
-from seer.drafts import DraftError, alarm_of, form, lasts
+from seer.drafts import DraftError, alarm_of, conditions_of, form, lasts
 from seer.providers import AnthropicProvider, CannotFill, Filled
 from seer.recall import Connections
 from seer.service import SeerService
@@ -31,7 +31,8 @@ BLANK = {"conditions": [], "join": "all", "modes": [], "summary": "", "consequen
 
 def cond(reading: str | None, kind: str, limit: float | None = None, minutes: float | None = None,
          no: bool = False) -> dict[str, Any]:
-    return {"reading": reading, "kind": kind, "limit": limit, "minutes": minutes, "not": no}
+    return {"reading": reading, "kind": kind, "limit": limit, "minutes": minutes, "not": no,
+            "about": f"{kind} {limit}", "guessed": []}
 
 
 class Pieces:
@@ -88,8 +89,9 @@ async def test_a_sentence_becomes_a_draft_in_sigint() -> None:
     p = Pieces()
     p.taken = {"garage-door-open-while-away"}
     svc, model = seer(p, {"things": ["garage door"]}, BLANK | {
-        "conditions": [cond("r1", "on", minutes=60)], "modes": ["away"], "summary": "Garage door open while away",
-        "response": "Close it", "guessed": ["response", "limit"]})
+        "conditions": [cond("r1", "on", minutes=60) | {"guessed": ["kind"]}], "modes": ["away"],
+        "summary": "Garage door open while away",
+        "response": "Close it", "guessed": ["response"]})
     d = await svc.draft_alarm(" Tell me if the garage door is open for an hour while we're away ")
     assert d.id == "garage-door-open-while-away-2" and d.note == "needs a response"  # an alarm that is there is left alone
     assert p.kept[d.id] == d.alarm == {
@@ -97,7 +99,7 @@ async def test_a_sentence_becomes_a_draft_in_sigint() -> None:
         "limit": {"high": 0.5, "holds": True, "on_delay": "1h"},
         "summary": "Garage door open while away", "response": "Close it", "modes": ["away"]}
     assert p.by == ["agent:seer"]
-    assert d.missing == ["consequence", "severity", "respond_minutes", "who"] and d.guessed == ["response", "limit"]
+    assert d.missing == ["consequence", "severity", "respond_minutes", "who"] and d.guessed == ["kind", "response"]
     assert d.usage == {"input_tokens": 20, "output_tokens": 4} and d.model == "scripted-1"
     _, text, schema = model.asked[1]
     assert '"steps": true' in text and "home, away" in text and "open for an hour" in text
@@ -119,30 +121,59 @@ async def test_what_is_not_there_is_missing_and_nothing_is_saved() -> None:
     p = Pieces()
     svc, model = seer(p, {"things": ["sauna"]}, BLANK | {"conditions": [cond("r9", "above", 200)], "summary": "Sauna too hot"})
     d = await svc.draft_alarm("the sauna is over 200")
-    assert d.first == {"kind": "above", "limit": 200, "lasting": None}  # the form can still start from it
+    [c] = d.conditions  # the form can still start from it
+    assert (c["reading"], c["kind"], c["limit"], c["missing"]) == (None, "above", 200, ["reading", "minutes"])
     assert d.id is None and p.kept == {} and "reading" in d.missing and "entity" not in d.alarm
     assert "none were found" in model.asked[1][1]
 
 
+THING = {"r1": {"entity": "e", "role": "x"}, "r2": {"entity": "f", "role": "y"}}
+
+
+def made(*rows: dict[str, Any], **more: Any) -> tuple[dict[str, Any], list[str], list[dict[str, Any]], list[str]]:
+    got = BLANK | {"conditions": list(rows)} | more
+    kept, out = conditions_of(got, THING)
+    return *alarm_of(got, kept, ["home"]), kept, out
+
+
 @pytest.mark.parametrize(("got", "part", "missing"), [
-    (cond("r1", "below"), {}, "limit"),
-    (cond("r1", "silent"), {}, "minutes"),
-    (cond("r1", "silent", minutes=1440), {"silent_after": "1D"}, None),
-    (cond("r1", "falling", 40, 120), {"forecast": {"low": 40, "horizon": "2h"}}, None),
-    (cond("r1", "rising", 40), {"forecast": {"high": 40}}, "minutes"),
-    (cond("r1", "above", 80, 10), {"limit": {"high": 80, "on_delay": "10min"}}, None),
-    (cond("r1", "off"), {"limit": {"low": 0.5, "holds": True}}, None),
-    (cond("r1", "on", no=True), {"limit": {"high": 0.5, "holds": True}}, "kind"),
+    (cond("r1", "below"), {}, ["limit", "minutes"]),
+    (cond("r1", "silent"), {}, ["minutes"]),
+    (cond("r1", "silent", minutes=1440), {"silent_after": "1D"}, []),
+    (cond("r1", "falling", 40, 120), {"forecast": {"low": 40, "horizon": "2h"}}, []),
+    (cond("r1", "rising", 40), {}, ["minutes"]),  # Sigint takes no trend without its time, even in a draft
+    (cond("r1", "above", 80, 10), {"limit": {"high": 80, "on_delay": "10min"}}, []),
+    (cond("r1", "above", 80), {"limit": {"high": 80}}, ["minutes"]),
+    (cond("r1", "off"), {"limit": {"low": 0.5, "holds": True}}, ["minutes"]),
+    (cond("r1", "on", minutes=5, no=True), {"limit": {"low": 0.5, "holds": True, "on_delay": "5min"}}, []),  # not on is off
+    (cond("r1", "above", 80, 5, no=True), {"limit": {"low": 80, "on_delay": "5min"}}, []),
 ])
-def test_what_a_condition_becomes(got: dict[str, Any], part: dict[str, Any], missing: str | None) -> None:
-    alarm, lacks = alarm_of(BLANK | {"conditions": [got], "modes": ["gone"]}, {"r1": {"entity": "e", "role": "x"}}, ["home"])
+def test_what_a_condition_becomes(got: dict[str, Any], part: dict[str, Any], missing: list[str]) -> None:
+    alarm, _, [row], out = made(got, modes=["gone"])
     assert {k: v for k, v in alarm.items() if k not in ("stage", "entity", "role")} == part
-    assert (missing in lacks) if missing else not {"limit", "minutes", "kind", "reading"} & set(lacks)
+    assert row["missing"] == missing and not out and not row["not"]
 
 
-def test_a_trend_cannot_be_joined_and_durations() -> None:
-    rows = [cond("r1", "falling", 40, 60), cond("r1", "above", 1)]
-    assert "kind" in alarm_of(BLANK | {"conditions": rows}, {"r1": {"entity": "e", "role": "x"}}, [])[1]
+def test_each_condition_says_what_it_lacks() -> None:
+    alarm, _, rows, out = made(cond("r1", "above", minutes=30), cond("r2", "on", minutes=10))
+    assert alarm["conditions"] == {"all": [{"entity": "e", "role": "x"},
+                                           {"entity": "f", "role": "y", "high": 0.5, "holds": True, "on_delay": "10min"}]}
+    assert [(r["kind"], r["lasting"], r["missing"]) for r in rows] == [("above", "30min", ["limit"]), ("on", "10min", [])]
+    assert not out
+
+
+def test_what_cant_be_in_the_alarm_is_left_out() -> None:
+    _, _, rows, out = made(cond("r1", "falling", 40, 60), cond("r2", "above", 1, 5))  # Sigint joins limits only
+    assert [r["kind"] for r in rows] == ["above"] and out == ["falling 40"]
+    _, _, rows, out = made(cond("r1", "falling", 40, 60), cond("r2", "silent", minutes=5))
+    assert [r["kind"] for r in rows] == ["falling"] and out == ["silent None"]
+    _, _, rows, out = made(cond(None, "above", 200, 5), cond("r2", "on", minutes=5))  # nothing was found for one of them
+    assert [r["kind"] for r in rows] == ["on"] and out == ["above 200"]
+    alarm, lacks, [row], out = made(cond("r1", "above", 80, 40 * 1440))
+    assert "on_delay" not in alarm["limit"] and "minutes" in lacks and out == ["a time longer than 31 days (above 80)"]
+
+
+def test_durations() -> None:
     assert [lasts(m) for m in (None, 0, -5, True, 1e9)] == [None] * 5
     assert [lasts(m) for m in (0.2, 90, 120, 2880)] == ["1min", "90min", "2h", "2D"]
     assert form([], [])["properties"]["conditions"]["items"]["properties"]["reading"] == {"type": "null"}
@@ -182,6 +213,12 @@ async def test_the_anthropic_provider_fills_a_form() -> None:
         return SimpleNamespace(stop_reason=says["stop"], model=kw["model"], content=[text],
                                usage=SimpleNamespace(input_tokens=1, output_tokens=2))
 
+    async def no_key(**_: Any) -> Any:
+        raise TypeError('"Could not resolve authentication method.')
+
+    m = AnthropicProvider(client=SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=no_key))))
+    with pytest.raises(CannotFill, match="no key"):
+        await m.fill("", "", {})
     m = AnthropicProvider(client=SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=create))))
     got = await m.fill("task", "text", {"type": "object"})
     assert got.data == {"things": ["garage"]} and calls[0]["fallbacks"] == "default"
