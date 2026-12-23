@@ -173,6 +173,32 @@ def test_what_cant_be_in_the_alarm_is_left_out() -> None:
     assert "on_delay" not in alarm["limit"] and "minutes" in lacks and out == ["a time longer than 31 days (above 80)"]
 
 
+def test_an_unless_never_becomes_the_alarm() -> None:
+    _, _, rows, out = made(cond("r1", "falling", 5, 60), cond("r2", "on", minutes=5, no=True))
+    assert [r["kind"] for r in rows] == ["falling"] and out == ["on None"]
+    _, _, rows, out = made(cond(None, "above", 200, 0), cond("r2", "on", no=True))
+    assert [(r["kind"], r["reading"], r["missing"]) for r in rows] == [("above", None, ["reading"])] and out == ["on None"]
+
+
+async def test_one_thing_that_cant_be_read_hides_no_other() -> None:
+    p = Pieces()
+
+    def ask(req: httpx.Request) -> httpx.Response:
+        bad = req.url.path == "/ops/readings" and req.url.params["entity"] in broken
+        return httpx.Response(503) if bad else p(req)
+
+    broken = {"lt-1"}
+    says = {"things": ["garage", "outdoor"]}, BLANK | {"conditions": [cond("r1", "below", 32, 5)], "summary": "Cold"}
+    svc, _ = seer(p, *says)
+    svc.links = Connections(svc.cfg, httpx.MockTransport(ask))
+    assert (await svc.draft_alarm("cold")).alarm["entity"] == "lt-2"
+    broken.add("lt-2")
+    svc, _ = seer(p, *says)
+    svc.links = Connections(svc.cfg, httpx.MockTransport(ask))
+    with pytest.raises(DraftError, match="Sigint can't be read"):
+        await svc.draft_alarm("cold")
+
+
 def test_durations() -> None:
     assert [lasts(m) for m in (None, 0, -5, True, 1e9)] == [None] * 5
     assert [lasts(m) for m in (0.2, 90, 120, 2880)] == ["1min", "90min", "2h", "2D"]

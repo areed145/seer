@@ -59,6 +59,7 @@ SEVERITIES = ["minor", "major", "severe"]
 WHERE = ("namespace", "tag_scheme", "role_attribute")  # where in Lattice the readings were found
 IN_ONE = ["reading", "kind", "limit", "minutes"]  # the fields of one condition
 IN_ALL = ["modes", "consequence", "response", "severity", "respond_minutes"]
+NEEDS_TIME = ("silent", "falling", "rising")
 OTHER = {"below": "above", "above": "below", "on": "off", "off": "on"}
 
 
@@ -123,20 +124,24 @@ def conditions_of(got: dict[str, Any], readings: dict[str, dict[str, Any]]) -> t
         limit = limit if _number(limit) and kind not in ("on", "off", "silent") else None
         said = str(c.get("about") or "").strip()
         row = {"reading": readings.get(str(c.get("reading"))), "kind": kind, "limit": limit, "lasting": lasts(minutes),
-               "not": bool(c.get("not")), "about": said, "guessed": [g for g in c.get("guessed") or [] if g in IN_ONE]}
+               "not": bool(c.get("not")), "at_once": minutes == 0 and kind not in NEEDS_TIME,
+               "about": said, "guessed": [g for g in c.get("guessed") or [] if g in IN_ONE]}
         if row["lasting"] is None and isinstance(minutes, int | float) and minutes > 1:
             out.append(f"a time longer than 31 days ({said})" if said else "a time longer than 31 days")
         rows.append(row)
     rows.sort(key=lambda r: r["not"])  # what it is about can't be a not
     keep = [r for r in rows if r["reading"]] or rows[:1]
+    if rows and not rows[0]["not"] and keep[0]["not"]:  # an "unless" without what it is about would be another alarm
+        keep = rows[:1]
     if len(keep) > 1:  # Sigint joins limits only
-        keep = [r for r in keep if r["kind"] not in ("silent", "falling", "rising")] or keep[:1]
+        plain = [r for r in keep if r["kind"] not in NEEDS_TIME]
+        keep = plain if plain and not plain[0]["not"] else keep[:1]
     out += [r["about"] or "one more condition" for r in rows if not any(r is k for k in keep)]
     if keep and keep[0]["not"]:  # it is about something not being so: the same as its opposite being so
         first = keep[0]
         first |= {"not": False, "kind": OTHER.get(str(first["kind"])), "guessed": [*first["guessed"], "kind"]}
     for r in keep:
-        has = {"reading": r["reading"], "kind": r["kind"], "minutes": r["lasting"],
+        has = {"reading": r["reading"], "kind": r["kind"], "minutes": r.pop("at_once") or r["lasting"],
                "limit": r["kind"] in ("on", "off", "silent") or r["limit"] is not None}
         r["missing"] = [k for k in IN_ONE if has[k] is None or has[k] is False]
         r["guessed"] = [g for g in dict.fromkeys(r["guessed"]) if g not in r["missing"]]
@@ -253,16 +258,25 @@ class Drafter:
             return [{"id": i, "name": rows[i]} for i in sorted(rows, key=lambda i: (-fits[i], len(rows[i]), rows[i]))[:THINGS]]
 
         few = asyncio.Semaphore(AT_ONCE)
+        failed: list[DraftError] = []
+        read_ok: list[str] = []
 
         async def read(entity: str) -> list[dict[str, Any]]:
             async with few:
-                g = await self._get("sigint", "/ops/readings", entity=entity, namespace=space)
+                try:
+                    g = await self._get("sigint", "/ops/readings", entity=entity, namespace=space)
+                except DraftError as e:  # one that can't be read doesn't hide the others
+                    failed.append(e)
+                    return []
+                read_ok.append(entity)
             return [r | {k: g.get(k) for k in ("entity", "name", *WHERE)} for r in g["readings"]] if g else []
 
         roles: dict[tuple[str, str], dict[str, Any]] = {}  # an alarm watches a role
         for found in await asyncio.gather(*map(things, names)):
             got = await asyncio.gather(*(read(t["id"]) for t in found))
             roles |= {(r["entity"], r["role"]): r for r in [r for rs in got for r in rs][:READINGS]}
+        if failed and not read_ok:
+            raise failed[0]
         return list(roles.values())
 
     async def _modes(self) -> list[str]:
