@@ -73,6 +73,25 @@ def _draft(cfg: Config, a: argparse.Namespace) -> None:
             print(f"{what}: {', '.join(names)}")
 
 
+def _draft_process(cfg: Config, a: argparse.Namespace) -> None:
+    from .app import build_service
+    from .drafts import DraftError
+    from .providers import CannotFill
+
+    try:
+        d = asyncio.run(build_service(cfg).draft_process(a.process, a.text))
+    except (LookupError, ValueError, CannotFill, DraftError) as e:
+        sys.exit(f"seer: {e}")
+    print(json.dumps(d.steps, indent=2, ensure_ascii=False))
+    print(f"\n{f'draft of {d.process} in Dispatch' if d.saved else 'not saved: nothing to change was found'}")
+    for c in d.changes:
+        more = [f"{what}: {', '.join(c[k])}" for k, what in (("missing", "not said"), ("guessed", "guessed")) if c[k]]
+        print(f"{c['do']} {c['step']}" + (f" ({'; '.join(more)})" if more else ""))
+    for what, rows in (("left out", [d.left_out] if d.left_out else []), ("can't be turned on yet", d.problems)):
+        if rows:
+            print(f"{what}: {'; '.join(rows)}")
+
+
 def _lesson(cfg: Config, a: argparse.Namespace) -> None:
     from .app import build_service
 
@@ -131,6 +150,9 @@ def main(argv: list[str] | None = None) -> None:
     q.add_argument("-e", "--entity", action="append", help="a Lattice id the question is about")
     dp = sub.add_parser("draft", help="turn a sentence into a draft alarm in Sigint, for a person to check")
     dp.add_argument("text")
+    pp = sub.add_parser("draft-process", help="turn a sentence into a draft change to a process in Dispatch")
+    pp.add_argument("process", help="its name in Dispatch, such as alarm")
+    pp.add_argument("text")
     lp = sub.add_parser("lesson", help="remember a lesson")
     lp.add_argument("title")
     lp.add_argument("body")
@@ -143,5 +165,6 @@ def main(argv: list[str] | None = None) -> None:
         cfg = load_config(a.config)
     except Exception as e:
         sys.exit(f"seer: {e}")
-    {None: _console, "serve": _serve, "mcp": _mcp, "ask": _ask, "draft": _draft, "lesson": _lesson, "worker": _worker,
+    {None: _console, "serve": _serve, "mcp": _mcp, "ask": _ask, "draft": _draft, "draft-process": _draft_process,
+     "lesson": _lesson, "worker": _worker,
      "demo": _demo}[a.cmd](cfg, a)

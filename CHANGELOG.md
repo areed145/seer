@@ -13,6 +13,9 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- Seer turns a sentence into a draft change to a process in Dispatch, for a person to check: `POST /drafts/process`, the MCP tool
+  `draft_process` and `seer draft-process`. Needs `dispatch.url` and a Dispatch that lets an agent keep a draft
+  (areed145/dispatch#66).
 - Seer turns a sentence into a draft alarm in Sigint, for a person to check: `POST /drafts/alarm`, the MCP tool `draft_alarm` and
   `seer draft`. It says what is missing, what it guessed and what an alarm can't say. Needs `lattice.url` and the new
   `sigint.url`, and a provider with `fill`, which `anthropic` has (areed145/relay#226).

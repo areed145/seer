@@ -10,6 +10,7 @@ claude mcp add seer -- seer mcp -c /etc/seer/seer.yaml
 |---|---|
 | `ask` | Answer a question from lessons and the model |
 | `draft_alarm` | Turn a sentence into a [draft alarm](../explanation/drafts.md) in Sigint, for a person to check |
+| `draft_process` | Turn a sentence into a [draft change to a process](../explanation/drafts.md#how-cases-are-worked) in Dispatch, for a person to check |
 | `search_lessons` | Lessons that bear on a question, best first |
 | `add_lesson` | Remember something learned |
 | `get_lesson` | One lesson |
