@@ -131,11 +131,11 @@ def conditions_of(got: dict[str, Any], readings: dict[str, dict[str, Any]]) -> t
         rows.append(row)
     rows.sort(key=lambda r: r["not"])  # what it is about can't be a not
     keep = [r for r in rows if r["reading"]] or rows[:1]
-    if rows and not rows[0]["not"] and keep[0]["not"]:  # an "unless" without what it is about would be another alarm
-        keep = rows[:1]
     if len(keep) > 1:  # Sigint joins limits only
-        plain = [r for r in keep if r["kind"] not in NEEDS_TIME]
-        keep = plain if plain and not plain[0]["not"] else keep[:1]
+        keep = [r for r in keep if r["kind"] not in NEEDS_TIME] or keep[:1]
+    main = rows[0] if rows and not rows[0]["not"] else None
+    if main and main is not keep[0] and (keep[0]["not"] or got.get("join") != "any"):
+        keep = [main]  # what is left without what it is about would be another alarm
     out += [r["about"] or "one more condition" for r in rows if not any(r is k for k in keep)]
     if keep and keep[0]["not"]:  # it is about something not being so: the same as its opposite being so
         first = keep[0]
@@ -210,7 +210,7 @@ class Drafter:
             raise DraftError("Seer needs lattice.url and sigint.url in its config to draft an alarm")
         first = await self.svc.fill(FIND, f"Description: {said}", FOUND)
         names = [n.strip() for n in first.data.get("things") or [] if isinstance(n, str) and n.strip()][:4]
-        found, modes = await asyncio.gather(self._readings(names), self._modes())
+        (found, unread), modes = await asyncio.gather(self._readings(names), self._modes())
         keyed = {f"r{i}": r for i, r in enumerate(found, 1)}
         seen = ("role", "unit", "steps", "now", "low", "high")
         lines = [json.dumps({"key": k, "thing": r["name"]} | {x: r[x] for x in seen if r.get(x) is not None}, ensure_ascii=False)
@@ -225,6 +225,8 @@ class Drafter:
         guessed = [g for g in dict.fromkeys(guessed) if g in IN_ONE or g not in missing]
         if left := str(got.data.get("left_out") or "").strip():
             out.insert(0, left)
+        if unread:
+            out.append(f"anything about {unread} thing{'s' * (unread > 1)} that Sigint couldn't read")
         draft = AlarmDraft(text=said, alarm=alarm, conditions=rows, missing=missing, guessed=guessed,
                            left_out="; ".join(out), model=got.model,
                            usage={k: first.usage.get(k, 0) + got.usage.get(k, 0) for k in ("input_tokens", "output_tokens")})
@@ -243,8 +245,8 @@ class Drafter:
         except (httpx.HTTPError, ValueError) as e:
             raise DraftError(f"{piece.capitalize()} can't be read: {e}") from e
 
-    async def _readings(self, names: list[str]) -> list[dict[str, Any]]:
-        """The readings of the things in Lattice that fit the names, a name's best fits first."""
+    async def _readings(self, names: list[str]) -> tuple[list[dict[str, Any]], int]:
+        """The readings of the things in Lattice that fit the names, a name's best fits first, and how many couldn't be read."""
         space = self.svc.cfg.lattice.namespace
 
         async def things(name: str) -> list[dict[str, Any]]:
@@ -263,6 +265,8 @@ class Drafter:
 
         async def read(entity: str) -> list[dict[str, Any]]:
             async with few:
+                if len(failed) >= AT_ONCE:  # Sigint is away: don't wait for each
+                    return []
                 try:
                     g = await self._get("sigint", "/ops/readings", entity=entity, namespace=space)
                 except DraftError as e:  # one that can't be read doesn't hide the others
@@ -277,7 +281,7 @@ class Drafter:
             roles |= {(r["entity"], r["role"]): r for r in [r for rs in got for r in rs][:READINGS]}
         if failed and not read_ok:
             raise failed[0]
-        return list(roles.values())
+        return list(roles.values()), len(failed)
 
     async def _modes(self) -> list[str]:
         """The names of the operating modes any site has. None from a Sigint older than modes."""

@@ -164,11 +164,15 @@ def test_each_condition_says_what_it_lacks() -> None:
 
 def test_what_cant_be_in_the_alarm_is_left_out() -> None:
     _, _, rows, out = made(cond("r1", "falling", 40, 60), cond("r2", "above", 1, 5))  # Sigint joins limits only
+    assert [r["kind"] for r in rows] == ["falling"] and out == ["above 1"]
+    _, _, rows, out = made(cond("r1", "falling", 40, 60), cond("r2", "above", 1, 5), join="any")
     assert [r["kind"] for r in rows] == ["above"] and out == ["falling 40"]
+    _, _, rows, out = made(cond("r1", "above", 1, 5), cond("r2", "silent", minutes=5))
+    assert [r["kind"] for r in rows] == ["above"] and out == ["silent None"]
     _, _, rows, out = made(cond("r1", "falling", 40, 60), cond("r2", "silent", minutes=5))
     assert [r["kind"] for r in rows] == ["falling"] and out == ["silent None"]
-    _, _, rows, out = made(cond(None, "above", 200, 5), cond("r2", "on", minutes=5))  # nothing was found for one of them
-    assert [r["kind"] for r in rows] == ["on"] and out == ["above 200"]
+    _, _, rows, out = made(cond(None, "above", 200, 5), cond("r2", "on", minutes=5))  # nothing was found for what it is about
+    assert [(r["kind"], r["reading"]) for r in rows] == [("above", None)] and out == ["on None"]
     alarm, lacks, [row], out = made(cond("r1", "above", 80, 40 * 1440))
     assert "on_delay" not in alarm["limit"] and "minutes" in lacks and out == ["a time longer than 31 days (above 80)"]
 
@@ -191,7 +195,8 @@ async def test_one_thing_that_cant_be_read_hides_no_other() -> None:
     says = {"things": ["garage", "outdoor"]}, BLANK | {"conditions": [cond("r1", "below", 32, 5)], "summary": "Cold"}
     svc, _ = seer(p, *says)
     svc.links = Connections(svc.cfg, httpx.MockTransport(ask))
-    assert (await svc.draft_alarm("cold")).alarm["entity"] == "lt-2"
+    d = await svc.draft_alarm("cold")
+    assert d.alarm["entity"] == "lt-2" and d.left_out == "anything about 1 thing that Sigint couldn't read"
     broken.add("lt-2")
     svc, _ = seer(p, *says)
     svc.links = Connections(svc.cfg, httpx.MockTransport(ask))
