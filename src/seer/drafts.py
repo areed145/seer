@@ -129,7 +129,8 @@ def rows_of(got: dict[str, Any]) -> list[dict[str, Any]]:
 
 def first_of(got: dict[str, Any]) -> dict[str, Any] | None:
     """The first condition in the form's words. An alarm can't say "above" without a limit, and the form can."""
-    return next(({"kind": c.get("kind"), "limit": c.get("limit"), "lasting": lasts(c.get("minutes"))} for c in rows_of(got)), None)
+    c = next(iter(rows_of(got)), None)
+    return {"kind": c.get("kind"), "limit": c.get("limit"), "lasting": lasts(c.get("minutes"))} if c else None
 
 
 def alarm_of(got: dict[str, Any], readings: dict[str, dict[str, Any]], modes: list[str]) -> tuple[dict[str, Any], list[str]]:
