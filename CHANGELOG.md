@@ -4,6 +4,12 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ## Unreleased
 
+### Changed
+
+- The terminal console's Home starts with what needs a look, without the banner, and a click or tap on a line opens its tab. The footer has
+  only the keys that do something, `?` leaves out the rest in a console that only shows things, and a column with nothing in it isn't
+  shown (#25).
+
 ### Fixed
 
 - An empty `SEER_TOKEN`, such as a blank line in an env file, no longer turns off the `http.token` in the config file and leaves the API open (areed145/relay#220). With no token in the file, Seer runs open as before.

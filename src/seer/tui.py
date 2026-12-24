@@ -122,6 +122,7 @@ LISTS: dict[str, List] = {
 }
 TABS = [HOME, *LISTS]
 CHANGES = {"ask", *(name for spec in LISTS.values() for _, name, _ in spec.keys)}  # what a read-only console leaves out
+ON_A_ROW = CHANGES - {"ask", "new_lesson"}
 ANSWER_S = 900.0  # a model that looks things up on the other pieces can take minutes
 
 HELP = f"""[b {ACCENT}]Keys[/]
@@ -135,7 +136,8 @@ HELP = f"""[b {ACCENT}]Keys[/]
 [b]r[/]      refresh now
 [b]0[/]      go to another piece, when it is set up
 [b]q[/]      quit
-
+"""
+ACTS = f"""
 [b]a[/]      ask Seer a question
 
 [b {ACCENT}]On the highlighted row[/]
@@ -144,10 +146,8 @@ HELP = f"""[b {ACCENT}]Keys[/]
        [b]l[/] keep it as a lesson
 [b]Lessons[/]
        [b]n[/] a new one, [b]e[/] edit, [b]x[/] forget
-
-A read-only console leaves out what
-asks or changes something.
-
+"""
+PHONE = """
 On a phone, tap a tab, a row or a key,
 and swipe to scroll.
 
@@ -185,8 +185,12 @@ class Help(ModalScreen[None]):
                              border: round {ACCENT}; }}
     """
 
+    def __init__(self, read_only: bool = False) -> None:
+        super().__init__()
+        self.says = HELP + ("" if read_only else ACTS) + PHONE
+
     def compose(self) -> ComposeResult:
-        yield VerticalScroll(Static(HELP))
+        yield VerticalScroll(Static(self.says))
 
     def close(self) -> None:
         if self.is_current:  # a second key can be waiting behind the one that closed it
@@ -438,7 +442,7 @@ class SeerConsole(Switching[None]):
         """Fill the list's table, staying on the selected row, and show that row in full."""
         spec, rows = LISTS[tid], self._visible(tid)
         t = self._table(tid)
-        columns = spec.narrow if self.size.width < NARROW else spec.columns
+        columns = C.with_something(spec.narrow if self.size.width < NARROW else spec.columns, rows.values())
         keys = list(rows)
         held = t.key or self.shown.get(tid)
         came = tid == "answers" and self.heading_for in rows
@@ -459,6 +463,7 @@ class SeerConsole(Switching[None]):
     def _detail(self, tid: str, key: str | None) -> None:
         """Show a row in full."""
         spec, view = LISTS[tid], self._base(f"#{tid}-detail", Static)
+        self.refresh_bindings()  # which keys show depends on there being a row
         if key is None:
             self.shown.pop(tid, None)
             view.update(C.dim("nothing matches the filter" if self.filters.get(tid) else spec.empty))
@@ -479,7 +484,9 @@ class SeerConsole(Switching[None]):
     def _summary(self, tid: str) -> None:
         wait = f"waiting for {C.many(self.asking, 'answer', 'answers')}  ·  " if self.asking else ""
         if tid == HOME:
-            n = len(C.attention(self.info)) if self.info else 0
+            if not self.info:
+                return self.say(wait + "asking Seer")
+            n = len(C.attention(self.info))
             return self.say(wait + (f"{n} thing{'s' if n > 1 else ''} to look at" if n else "nothing needs you"))
         total, words = len(self.rows[tid]), self.filters.get(tid)
         what = f"{len(self._visible(tid)):,} of {total:,} match {words!r}" if words else f"{total:,}"
@@ -489,14 +496,13 @@ class SeerConsole(Switching[None]):
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         if action in CHANGES and self.read_only:  # its keys neither show nor work
             return False
+        if action in ON_A_ROW and self.tab in LISTS:
+            return self._table(self.tab).key in self._visible(self.tab)
         return super().check_action(action, parameters)
 
     def _row(self, tid: str) -> Row | None:
         """The highlighted row of ``tid``, when that is the tab they are on."""
-        row = self._visible(tid).get(self._table(tid).key or "") if self.tab == tid else None
-        if row is None:
-            self.notify("no row to act on", severity="warning")
-        return row
+        return self._visible(tid).get(self._table(tid).key or "") if self.tab == tid else None
 
     def action_ask(self) -> None:
         fields = [Field("question", "what do you want to know?", True), Field("entities", "Lattice ids it is about, with commas")]
@@ -637,7 +643,7 @@ class SeerConsole(Switching[None]):
         self.poll()
 
     def action_help(self) -> None:
-        self.push_screen(Help())
+        self.push_screen(Help(self.read_only))
 
     def action_filter(self) -> None:
         box = self._base("#filter", Input)

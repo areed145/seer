@@ -11,7 +11,8 @@ same console opens in a shell with `seer` (see [Command line](cli.md)). It works
 | Answers | `2` | The newest 100 [answers](../explanation/answers.md). In full: the lessons it had, which it cited and why each was picked, and its tool calls |
 | Lessons | `3` | The newest 500 [lessons](../explanation/lessons.md) |
 
-The highlighted row is shown in full below its table.
+The highlighted row is shown in full below its table. A click or tap on a line under **Needs a look** opens its tab. A column with
+nothing in it isn't shown, and the keys at the bottom are the ones that do something.
 
 | Key | Does |
 |---|---|
