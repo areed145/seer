@@ -9,6 +9,7 @@ means state.
 from __future__ import annotations
 
 import json
+from collections.abc import Collection, Iterable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -17,6 +18,7 @@ from markdown_it import MarkdownIt
 from rich import box
 from rich.console import Group, RenderableType
 from rich.markdown import Markdown
+from rich.style import Style
 from rich.table import Table
 from rich.text import Text
 
@@ -257,27 +259,40 @@ def lesson_view(x: Row) -> RenderableType:
 
 
 # -- the first page --
-def attention(info: Row) -> list[Text]:
-    """What needs a person. Empty when nothing does."""
-    out: list[Text] = []
+def attention(info: Row) -> list[tuple[str, Text]]:
+    """What needs a person, each with the list to open for it, if one has it. Empty when nothing does."""
+    out: list[tuple[str, Text]] = []
     if info.get("relay") and not info.get("connected"):
-        out.append(Text("not connected to Relay: nobody hears about answers and lessons", style=BAD))
-    out += [Text(f"{name} can't be reached: {why}", style=BAD) for name, why in (info.get("unreachable") or {}).items()]
+        out.append(("", Text("not connected to Relay: nobody hears about answers and lessons", style=BAD)))
+    out += [("", Text(f"{name} can't be reached: {why}", style=BAD)) for name, why in (info.get("unreachable") or {}).items()]
     if not info["lessons"]:
-        out.append(Text("no lessons yet: answers have nothing to go on", style=WARN))
+        out.append(("lessons", Text("no lessons yet: answers have nothing to go on", style=WARN)))
     return out
+
+
+def with_something(columns: Iterable[str], rows: Collection[Row]) -> tuple[str, ...]:
+    """The columns that say something in at least one of the rows. All of them when there are no rows."""
+    return tuple(c for c in columns if not rows or any(r.get(c) not in (None, "", []) for r in rows))
+
+
+def looks(todo: Iterable[tuple[str, Text]]) -> list[RenderableType]:
+    """What needs a person, a line each. One that a list has is a link to it, in a link's own color."""
+    out: list[RenderableType] = []
+    for name, says in todo:
+        go = Style(meta={"@click": f"app.tab({name!r})"}) if name else Style.parse(str(says.style))
+        out.append(Text.assemble(("● ", str(says.style)), (says.plain, go)))
+    return out or [Text("nothing", style=GOOD)]
 
 
 def home_view(width: int, info: Row, rows: dict[str, list[Row]], lists: list[tuple[str, str, tuple[str, ...]]]) -> RenderableType:
     """What needs a person, then the first rows of ``lists`` (each a name, a title and the columns to show), then this Seer."""
-    todo: list[RenderableType] = [Text.assemble(("• ", DIM), t) for t in attention(info)]
-    top: list[RenderableType] = [] if width < NARROW else [banner(width), Text("")]  # a phone saw it at the start
-    out: list[RenderableType] = [*top, heading("Needs a look"), *(todo or [Text("nothing", style=GOOD)])]
+    out: list[RenderableType] = [heading("Needs a look"), *looks(attention(info))]
     for name, title, columns in lists:
         out += [Text(""), heading(title)]
         if not rows[name]:
             out.append(dim("nothing yet"))
             continue
+        columns = with_something(columns, rows[name][:5])
         t = table(*columns)
         for r in rows[name][:5]:
             cells = [cell(c, r.get(c)) for c in columns]

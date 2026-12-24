@@ -14,6 +14,7 @@ from textual.pilot import Pilot
 from textual.widgets import DataTable, Input, Static, TextArea
 
 from seer import cli
+from seer import console as C
 from seer.app import create_app
 from seer.config import load_config
 from seer.console import Server
@@ -78,7 +79,8 @@ async def test_every_tab_draws_its_rows_and_the_first_in_full(make: Make, size: 
             await settle(app, p)
             table = app.query_one(f"#{tab}-rows", DataTable)
             assert app.tab == tab and table.row_count == len(app.rows[tab]) > 0, tab
-            assert len(table.columns) == len(LISTS[tab].narrow if size[0] < 70 else LISTS[tab].columns), tab
+            columns = LISTS[tab].narrow if size[0] < 70 else LISTS[tab].columns
+            assert [str(c.label) for c in table.ordered_columns] == [C.label(c) for c in C.with_something(columns, app.rows[tab])]
         await p.press("2")
         await settle(app, p)
         full = shown(app, "#answers-detail")
@@ -188,6 +190,24 @@ async def test_a_read_only_console_asks_and_changes_nothing(make: Make, asked: S
             await p.press(tab, *"aflnex")
             assert len(app.screen_stack) == 1, tab
         assert not {"ask", "edit", "forget"} & {b.binding.description for b in app.screen.active_bindings.values() if b.enabled}
+        await p.press("question_mark")
+        assert "ask Seer" not in str(app.screen.query_one(Static).render())
+
+
+async def test_a_line_on_home_opens_the_tab_that_has_it(make: Make, asked: SeerService) -> None:
+    for lesson in asked.knowledge.all():
+        asked.delete_lesson(lesson.id)
+    app = make()
+    async with app.run_test(size=(120, 40)) as p:
+        await settle(app, p)
+        lines = ["".join(s.text for s in strip) for strip in app.screen._compositor.render_strips()]
+        row = next(i for i, line in enumerate(lines) if "no lessons yet: answers" in line)
+        assert row < 6  # the news is at the top, with no banner over it
+        await p.click(offset=(lines[row].index("lessons yet"), row))
+        await settle(app, p)
+        assert app.tab == "lessons"
+        keys = {b.binding.description for b in app.screen.active_bindings.values()}
+        assert "new" in keys and not {"edit", "forget"} & keys  # there is no lesson to change
 
 
 async def test_text_is_shown_as_it_was_written(make: Make, asked: SeerService) -> None:
