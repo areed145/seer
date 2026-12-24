@@ -484,7 +484,9 @@ class SeerConsole(Switching[None]):
     def _summary(self, tid: str) -> None:
         wait = f"waiting for {C.many(self.asking, 'answer', 'answers')}  ·  " if self.asking else ""
         if tid == HOME:
-            n = len(C.attention(self.info)) if self.info else 0
+            if not self.info:
+                return self.say(wait + "asking Seer")
+            n = len(C.attention(self.info))
             return self.say(wait + (f"{n} thing{'s' if n > 1 else ''} to look at" if n else "nothing needs you"))
         total, words = len(self.rows[tid]), self.filters.get(tid)
         what = f"{len(self._visible(tid)):,} of {total:,} match {words!r}" if words else f"{total:,}"

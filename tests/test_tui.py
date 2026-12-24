@@ -307,3 +307,12 @@ async def test_a_key_goes_to_another_piece(make: Make, monkeypatch: pytest.Monke
         await p.press("0", "2", "1")  # 2 is this one
         await p.pause()
         assert [url.rpartition(":")[2] for url in opened] == ["8110"]
+
+
+async def test_home_says_nothing_before_it_was_read(make: Make) -> None:
+    app = make()
+    async with app.run_test(size=(120, 40)) as p:
+        await settle(app, p)
+        app.info = {}
+        app._summary("home")
+        assert "asking Seer" in shown(app, "#status")
