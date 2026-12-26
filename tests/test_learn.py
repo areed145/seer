@@ -100,9 +100,16 @@ async def test_a_lesson_a_person_deleted_stays_deleted_until_they_write_another(
 
 async def test_it_catches_up_on_all_of_them(svc: SeerService, dispatch: Dispatch) -> None:
     dispatch.said = [COLD | {"id": f"ret_{n}", "case_id": f"case_{n}"} for n in range(50, 0, -1)]
-    assert len(await Learner(svc).once()) == 50 and dispatch.asked == [20, 1000]
+    learner = Learner(svc)
+    assert len(await learner.once()) == 50 and dispatch.asked == [1000]
     dispatch.said.insert(0, COLD | {"id": "ret_51", "case_id": "case_51"})
-    assert len(await Learner(svc).once()) == 1 and dispatch.asked[2:] == [20]
+    assert len(await learner.once()) == 1 and dispatch.asked[1:] == [20]
+    dispatch.said[:0] = [COLD | {"id": f"ret_{n}", "case_id": f"case_{n}"} for n in range(90, 60, -1)]
+    assert len(await learner.once()) == 30 and dispatch.asked[2:] == [20, 1000]
+    dispatch.said.insert(40, COLD | {"id": "ret_late", "case_id": "case_late"})  # its site was cut off
+    assert await learner.once() == []
+    learner.next_all = 0
+    assert len(await learner.once()) == 1
 
 
 async def test_a_dispatch_without_them_is_said_once(

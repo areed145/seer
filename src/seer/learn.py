@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from time import monotonic
 from typing import TYPE_CHECKING, Any
 
 import httpx
@@ -31,7 +32,8 @@ CREATE TABLE IF NOT EXISTS seer_learned (
 )
 """
 
-NEWEST, ALL = 20, 1000  # asked for each time, and when none of the newest is known yet
+NEWEST, ALL = 20, 1000  # asked for each time, and when none of the newest is known yet or it is time to look at all
+LOOK_AT_ALL = 3600.0  # seconds: one from a site that was cut off arrives behind newer ones
 
 
 def lesson_of(r: dict[str, Any]) -> dict[str, Any]:
@@ -49,6 +51,7 @@ class Learner:
             raise ValueError("dispatch.url is not set")
         self.svc = svc
         self.every = parse_duration(svc.cfg.dispatch.poll).total_seconds()
+        self.next_all = 0.0
         self.trouble = ""  # the last one said, so that it is logged once
 
     async def read(self, limit: int) -> list[dict[str, Any]]:
@@ -64,9 +67,12 @@ class Learner:
 
     async def once(self) -> list[str]:
         """Remember what was written since the last time. Returns the ids of the lessons added or changed."""
-        rows = await self.read(NEWEST)
-        if len(rows) == NEWEST and not any(map(self.known, rows)):
+        due = monotonic() >= self.next_all
+        rows = await self.read(ALL if due else NEWEST)
+        if not due and len(rows) == NEWEST and not any(map(self.known, rows)):
             rows = await self.read(ALL)
+        if due:
+            self.next_all = monotonic() + LOOK_AT_ALL
         # Oldest first: if this stops halfway, the newest aren't known, and the next time reads them all again.
         return [self.remember(r) for r in reversed(rows) if not self.known(r)]
 
