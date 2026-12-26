@@ -29,7 +29,7 @@ neighbors:                               # MCP servers Seer reads while it answe
   - {name: helm, url: "http://helm.local:8103/mcp", token: "${SEER_HELM_TOKEN}", tools: [policies, preview, request_command, get_command, pending_commands]}
 ```
 
-`${NAME}` in `http.token` reads the environment, and Seer won't start if it isn't set. `${NAME}` in the `token` of `dispatch`, `lattice`, `sigint`, `helm`, `relay_api` or a neighbor reads the environment, so secrets stay out of the file.
+`${NAME}` in `http.token` reads the environment, and Seer won't start if it isn't set. `${NAME}` in the `token` of `dispatch`, `lattice`, `sigint`, `helm`, `relay_api` or a neighbor reads the environment, so secrets stay out of the file. So does it in `nats.password` and `nats.token`, where an unset variable is an error too. A variable has to be the whole value: with anything around it, or with a default, Seer won't start.
 
 `investigate` turns on [looking into each case](../explanation/investigations.md), and needs `dispatch.url`:
 

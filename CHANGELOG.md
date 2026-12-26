@@ -18,6 +18,9 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Fixed
 
+- Seer won't start with a secret such as `"p-${NAME}"` or `"${NAME:-}"` (areed145/relay#231). A variable has to be the whole
+  value: with anything around it, the text in the file was taken as the secret. `nats.password` and `nats.token` read
+  the environment too (areed145/relay#227), and one whose variable isn't set is an error.
 - An empty `SEER_TOKEN`, such as a blank line in an env file, no longer turns off the `http.token` in the config file and leaves the API open (areed145/relay#220). With no token in the file, Seer runs open as before.
 - `${NAME}` in `http.token` reads the environment, and Seer won't start if it isn't set. Before, the text `${NAME}` itself was the token (#15).
 - `${NAME}` in the `token` of `dispatch`, `lattice` and a neighbor reads the environment, as the docs said. Before, Seer sent the text `${NAME}` itself (areed145/relay#80).
