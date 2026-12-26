@@ -7,7 +7,7 @@ What Seer doesn't cover yet, and the questions still open. Gaps that span pieces
 
 - **Not tested against a real model or the real pieces.** The Anthropic provider is tested against a fake client, and
   the tool loop against in-process MCP servers ([relay#27](https://github.com/areed145/relay/issues/27)).
-- **No real case yet.** Seer runs at the lake house, but doesn't look into cases there by itself, and no `diagnose` step
+- **No real case on record.** Seer runs at the lake house, but doesn't look into cases there by itself, and no `diagnose` step
   sends it one ([relay#31](https://github.com/areed145/relay/issues/31)).
 - **An investigation is one question.** Seer gathers the same evidence for every case and asks the model once; it doesn't follow a
   lead, look at readings over time or read a manual. It looks once, as the case opens, and again only when asked.
