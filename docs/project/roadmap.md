@@ -8,6 +8,7 @@ labeled `seer`. The [Ops OS roadmap](https://areed145.github.io/relay/ops-os/roa
 | Piece | State |
 |---|---|
 | Lessons: add, update, delete, keyword and entity search | Built, tested |
+| [Lessons from Dispatch's retrospectives](../explanation/lessons.md#learning-from-cases), shown on the next case like it | Built, tested |
 | Answers with cited lessons, kept and published | Built, tested |
 | Providers: `echo`, `anthropic` (Claude Opus 5.5, adaptive thinking, refusal fallbacks) | Built; Anthropic tested against a fake client only |
 | Dispatch worker for `agent:seer` tasks | Built, tested against a fake Dispatch |

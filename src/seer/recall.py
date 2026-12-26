@@ -8,6 +8,7 @@ keeps neither. Without Lattice, or when it doesn't answer, lessons rank by the e
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass, field
 from typing import Any
@@ -16,10 +17,12 @@ from urllib.parse import quote
 import httpx
 
 from .config import Config
-from .knowledge import Knowledge
+from .knowledge import Knowledge, words
 from .models import Lesson, RecalledLesson
 
 log = logging.getLogger("seer.recall")
+
+SOON = 1.5  # seconds to wait for Lattice when a person is waiting for a page
 
 
 @dataclass
@@ -87,26 +90,41 @@ class Connections:
 
 
 async def recall(knowledge: Knowledge, links: Connections, question: str, entities: list[str], limit: int,
-                 root: str | None = None) -> list[RecalledLesson]:
+                 root: str | None = None, alarm: str | None = None, not_from: str | None = None,
+                 strict: bool = False) -> list[RecalledLesson]:
     """Up to ``limit`` lessons, best first, each with why it was picked and whether it applies.
 
-    In order: lessons that name one of ``entities``; those that name something upstream that is in alarm, or something
-    these affect; lessons about nothing in particular whose words match. A lesson whose words match but that is about
-    something else comes last, marked as one that may not apply. ``root`` is the entity an alert's cause is about,
-    when the source already said so."""
+    In order: lessons that name one of ``entities``, first those from the same ``alarm`` (Sigint's record); those from that
+    alarm about something else, that name something upstream that is in alarm, or something these affect; lessons about nothing
+    in particular whose words match. A lesson whose words match but that is about something else comes last, marked as one that
+    may not apply. ``root`` is the entity an alert's cause is about, when the source already said so. ``not_from`` leaves out
+    what a case itself taught. ``strict`` is for lessons shown to a person who didn't ask: only those that apply, and not for a
+    word or two that happen to match."""
     if limit < 1:
         return []
     own = set(entities)
-    near = await links.around(entities)
+    try:
+        near = await asyncio.wait_for(links.around(entities), SOON if strict else None)
+    except TimeoutError:
+        log.warning("Lattice took more than %s s to say what %s connects to", SOON, ", ".join(entities))
+        near = None
     related = {**near.downstream, **near.upstream} if near else {}
     alarms: dict[str, bool] = {root: True} if root else {}
+    asked = set(words(question))
 
     async def judge(x: Lesson) -> tuple[int, bool, str]:
         about = set(x.entities)
+        same = alarm is not None and alarm in x.tags
         if about & own:
-            return 3, True, "it is about the same entity"
+            return (4, True, "it is from the same alarm") if same else (3, True, "it is about the same entity")
+        if same:
+            return 2, True, "it is from the same alarm, about something else"
+        if about and near is None and strict:
+            return 0, False, "it is about something else, and Lattice didn't say whether that is connected"
         if not about or near is None:
-            return 1, True, "its words match"
+            title = set(words(x.title))
+            alike = not strict or len(title & asked) >= max(2, len(title) / 2)
+            return 1, alike, "its words match"
         up = [e for e in near.upstream if e in about]
         for e in up:
             if e not in alarms:
@@ -120,10 +138,12 @@ async def recall(knowledge: Knowledge, links: Connections, question: str, entiti
         return 0, False, "it is about something this isn't connected to"
 
     ranked = []
-    for words, x in knowledge.candidates(question, [*own, *related]):
+    for score, x in knowledge.candidates(question, [*own, *related], alarm):
+        if not_from and x.source == not_from:
+            continue
         tier, applies, why = await judge(x)
-        if tier or words:  # one that may not apply is only worth a mention when its words match
-            ranked.append((tier, words, x.updated, RecalledLesson(**x.model_dump(), why=why, applies=applies)))
+        if applies if strict else tier or score:  # one that may not apply is only worth a mention when its words match
+            ranked.append((tier, score, x.updated, RecalledLesson(**x.model_dump(), why=why, applies=applies)))
     ranked.sort(key=lambda r: r[:3], reverse=True)
     return [r[3] for r in ranked[:limit]]
 
@@ -131,4 +151,10 @@ async def recall(knowledge: Knowledge, links: Connections, question: str, entiti
 def context_root(context: dict[str, Any]) -> str | None:
     """The entity an alert's cause is about, from a case's data (Sigint's ``root_entity``)."""
     v = context.get("root_entity")
+    return v if isinstance(v, str) and v else None
+
+
+def context_alarm(context: dict[str, Any]) -> str | None:
+    """The alarm record that opened a case, from the case's data (Sigint's ``record``)."""
+    v = context.get("record")
     return v if isinstance(v, str) and v else None

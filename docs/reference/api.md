@@ -15,6 +15,7 @@
 | `POST /investigations` | `case_id`, `asked_by`; looks into a case now, also one that was looked into before, and returns the [investigation](../explanation/investigations.md): its `hypotheses` (`cause`, `verdict`, `evidence`, `why`, `check`), all the `evidence` (`key`, `kind`, `source`, `ref`, `at`, `text`), what was `unread` and why, `weighing` while the model is still at it, and a `note` when no model weighed it. 404 for a case Dispatch doesn't have, 422 without `dispatch.url`, 502 when Dispatch is away |
 | `GET /investigations?case_id=&limit=` | Investigations, newest first |
 | `GET /investigations/{id}` | One investigation |
+| `GET /cases/{id}/lessons?limit=` | What earlier cases taught that bears on [a case in Dispatch](../explanation/lessons.md#shown-on-the-next-case-like-it), best first, each with `why` it was picked. 404 when Dispatch has no such case, 422 without `dispatch.url`, 502 when Dispatch doesn't answer |
 | `GET /lessons?q=&entity=&limit=` | All lessons, or the ones that match |
 | `POST /lessons` | `title`, `body`, `tags`, `entities`, `source` |
 | `GET /lessons/{id}` | One lesson |

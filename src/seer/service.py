@@ -20,11 +20,13 @@ from .db import Database, dumps, iso, loads, now
 from .drafts import Drafter
 from .investigate import SAID, STOPPED, Investigator, PieceAway, look, weigh
 from .knowledge import Knowledge
-from .models import AlarmDraft, Answer, Investigation, Lesson, ProcessDraft
+from .learn import DDL as LEARNED
+from .learn import Learner
+from .models import AlarmDraft, Answer, Investigation, Lesson, ProcessDraft, RecalledLesson
 from .neighbors import Toolbox
 from .process_drafts import ProcessDrafter
 from .providers import Filled, Provider, build_provider, fill
-from .recall import Connections, context_root, recall
+from .recall import Connections, context_alarm, context_root, recall
 
 DDL = """
 CREATE TABLE IF NOT EXISTS seer_answers (
@@ -52,6 +54,7 @@ class SeerService:
         self.db = db
         self.bus = bus
         db.script(DDL)
+        db.script(LEARNED)
         self.knowledge = Knowledge(db)
         self.outbox = Outbox(db, bus, domain="agents")
         self.provider = provider or build_provider(cfg.provider)
@@ -65,6 +68,8 @@ class SeerService:
             from .worker import DispatchWorker
 
             self._tasks.append(asyncio.create_task(DispatchWorker(self).run(), name="seer-worker"))
+            if self.cfg.dispatch.learn:
+                self._tasks.append(asyncio.create_task(Learner(self).run(), name="seer-learner"))
         self.unfinished()
         if self.cfg.investigate:
             self._tasks.append(asyncio.create_task(Investigator(self).run(), name="seer-investigator"))
@@ -88,6 +93,7 @@ class SeerService:
         return {"site": self.cfg.site, "relay": self.cfg.relay.enabled, "connected": self.bus.connected,
                 "provider": self.provider.name, "lessons": len(self.knowledge.all(10_000)),
                 "dispatch": self.cfg.dispatch.url is not None, "investigates": self.cfg.investigate is not None,
+                "learns": self.cfg.dispatch.url is not None and self.cfg.dispatch.learn,
                 "unsent_events": self.outbox.unsent(),
                 "neighbors": [n.name for n in self.cfg.neighbors], "unreachable": dict(self.tools.unreachable)}
 
@@ -114,13 +120,34 @@ class SeerService:
             self.outbox.record("lesson.removed", lesson_id, {"lesson_id": lesson_id}, entities=lesson.entities,
                                actor=actor)
 
+    async def lessons_for(self, case_id: str, limit: int = 5) -> list[RecalledLesson]:
+        """What earlier cases taught that bears on this one, best first, without asking the model."""
+        case = await self._case(case_id)
+        data = case.get("data") or {}
+        return await recall(self.knowledge, self.links, case["title"], list(case.get("entities") or []), limit,
+                            root=context_root(data), alarm=context_alarm(data), not_from=case["id"], strict=True)
+
+    async def _case(self, case_id: str) -> dict[str, Any]:
+        """A case, from Dispatch."""
+        link = self.cfg.dispatch
+        if not link.url:
+            raise ValueError("Seer isn't set up to read Dispatch's cases (dispatch.url)")
+        try:
+            r = await self.links.client(link.url, link.token, 10).get(f"/cases/{quote(case_id, safe='')}")
+            if r.status_code == 404:
+                raise LookupError(f"Dispatch has no case {case_id!r}")
+            case: dict[str, Any] = r.raise_for_status().json()
+        except (httpx.HTTPError, ValueError) as e:
+            raise PieceAway(f"Dispatch didn't answer: {e}") from e
+        return case
+
     # -- answers ---------------------------------------------------------------------------------------------
     async def ask(self, question: str, *, entities: list[str] | None = None, context: dict[str, Any] | None = None,
                   case_id: str | None = None, asked_by: str = "api", correlation: str | None = None) -> Answer:
         """Find the lessons that bear on the question, ask the provider, and keep the answer."""
         ctx = dict(context or {})
         lessons = await recall(self.knowledge, self.links, question, list(entities or []), self.cfg.lessons_per_answer,
-                               root=context_root(ctx))
+                               root=context_root(ctx), alarm=context_alarm(ctx))
         if case_id:
             ctx.setdefault("case_id", case_id)
         if entities:
@@ -157,16 +184,7 @@ class SeerService:
 
     async def look_into(self, case_id: str, *, asked_by: str) -> tuple[Investigation, str, str | None]:
         """Gather and keep the facts of a case. Returns them with what :meth:`weigh` needs: the model's text, and the chain."""
-        link = self.cfg.dispatch
-        if not link.url:
-            raise ValueError("Seer isn't set up to read Dispatch's cases (dispatch.url)")
-        try:
-            r = await self.links.client(link.url, link.token, 10).get(f"/cases/{quote(case_id, safe='')}")
-            if r.status_code == 404:
-                raise LookupError(f"Dispatch has no case {case_id!r}")
-            case: dict[str, Any] = r.raise_for_status().json()
-        except (httpx.HTTPError, ValueError) as e:
-            raise PieceAway(f"Dispatch didn't answer: {e}") from e
+        case = await self._case(case_id)
         inv, text = await look(self, case)
         inv = inv.model_copy(update={"asked_by": asked_by})
         self.db.execute("INSERT INTO seer_investigations (id, case_id, asked_by, body, at) VALUES (?, ?, ?, ?, ?)",

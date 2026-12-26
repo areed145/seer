@@ -84,10 +84,10 @@ class Knowledge:
         scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
         return [lesson for score, _, lesson in scored[:limit] if score > 0]
 
-    def candidates(self, query: str, entities: list[str]) -> list[tuple[int, Lesson]]:
-        """Every lesson that shares a word with ``query`` or is about one of ``entities``, with its words' score."""
+    def candidates(self, query: str, entities: list[str], tag: str | None = None) -> list[tuple[int, Lesson]]:
+        """Every lesson that shares a word with ``query``, is about one of ``entities`` or has ``tag``, with its words' score."""
         terms = words(query)
-        if not terms and not entities:
+        if not terms and not entities and not tag:
             return []
         clauses, args = [], []
         for term in terms:
@@ -96,6 +96,9 @@ class Knowledge:
         for e in dict.fromkeys(entities):
             clauses.append("entities LIKE ?")
             args.append(f'%"{e}"%')
+        if tag:
+            clauses.append("tags LIKE ?")
+            args.append(f"%{dumps(tag)}%")
         out = []
         for lesson in map(_lesson, self.db.query(f"SELECT * FROM seer_lessons WHERE {' OR '.join(clauses)}", args)):
             title, body, tags = lesson.title.lower(), lesson.body.lower(), " ".join(lesson.tags).lower()

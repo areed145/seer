@@ -27,7 +27,7 @@ from .config import PRIORITIES, InvestigateConfig
 from .db import iso, now, parse_time
 from .models import Evidence, Hypothesis, Investigation
 from .providers import CannotFill, Filled
-from .recall import Around, context_root, recall
+from .recall import Around, context_alarm, context_root, recall
 from .settings import parse_duration
 
 if TYPE_CHECKING:
@@ -438,6 +438,8 @@ class _Gathering:
             self.entities,
             self.svc.cfg.lessons_per_answer,
             root=context_root(known),
+            alarm=context_alarm(known),
+            not_from=self.case["id"],
         ):
             if x.applies:
                 self.add("lesson", "seer", f"A lesson, picked because {x.why}: {x.title}. {x.body}", x.id)
