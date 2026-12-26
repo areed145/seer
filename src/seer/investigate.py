@@ -318,7 +318,8 @@ class _Gathering:
                     raise
                 self.unread["past decisions"] = "this Dispatch doesn't keep them"
                 return
-            seen |= {d["id"]: d for d in rows if d["case_id"] != self.case["id"]}
+            before = (d for d in rows if (when(d["at"]) or self.opened) <= self.opened)  # an old case can be looked at again
+            seen |= {d["id"]: d for d in before if d["case_id"] != self.case["id"]}
         for d in sorted(seen.values(), key=lambda d: str(d["at"]), reverse=True)[:MOST]:
             why = f", because “{tidy(d['why'], 200)}”" if d.get("why") else ""
             said = f"On an earlier case, {tidy(d['title'], 100)}, {d['by']} decided: {tidy(d['decided'], 100)}{why}"

@@ -68,7 +68,9 @@ class House:
             {"id": "d_1", "case_id": "case_0", "title": "The kitchen is cold", "by": "adam", "decided": "Drive out",
              "why": "The pipes\nwould freeze", "at": ago(2900), "entities": ["lt-kitchen"]},
             {"id": "d_2", "case_id": "case_1", "title": "The kitchen is cold", "by": "adam", "decided": "Wait", "why": "",
-             "at": ago(1), "entities": ["lt-kitchen"]}]  # fmt: skip
+             "at": ago(1), "entities": ["lt-kitchen"]},
+            {"id": "d_3", "case_id": "case_later", "title": "Cold again", "by": "adam", "decided": "Wait", "why": "",
+             "at": ago(-60), "entities": ["lt-kitchen"]}]  # fmt: skip
         self.down: set[str] = set()
         self.refuses: set[str] = set()
 
