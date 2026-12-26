@@ -18,7 +18,7 @@ from .bus import Bus, Outbox
 from .config import Config
 from .db import Database, dumps, iso, loads, now
 from .drafts import Drafter
-from .investigate import SAID, Investigator, PieceAway, investigate
+from .investigate import SAID, STOPPED, Investigator, PieceAway, look, weigh
 from .knowledge import Knowledge
 from .models import AlarmDraft, Answer, Investigation, Lesson, ProcessDraft
 from .neighbors import Toolbox
@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS seer_answers (
 CREATE TABLE IF NOT EXISTS seer_investigations (
   id       TEXT PRIMARY KEY,
   case_id  TEXT NOT NULL,
+  asked_by TEXT NOT NULL,
   body     TEXT NOT NULL,
   at       TEXT NOT NULL
 );
@@ -64,6 +65,7 @@ class SeerService:
             from .worker import DispatchWorker
 
             self._tasks.append(asyncio.create_task(DispatchWorker(self).run(), name="seer-worker"))
+        self.unfinished()
         if self.cfg.investigate:
             self._tasks.append(asyncio.create_task(Investigator(self).run(), name="seer-investigator"))
 
@@ -149,8 +151,12 @@ class SeerService:
         return await ProcessDrafter(self).draft(process, text)
 
     # -- investigations --------------------------------------------------------------------------------------
-    async def investigate(self, case_id: str, *, asked_by: str = "api", settle: bool = True) -> Investigation:
-        """Look into a case (:mod:`seer.investigate`), keep what came of it, and post each possible cause on Relay."""
+    async def investigate(self, case_id: str, *, asked_by: str = "api") -> Investigation:
+        """Look into a case (:mod:`seer.investigate`): keep the facts, have the model weigh them, and keep what came of it."""
+        return await self.weigh(*await self.look_into(case_id, asked_by=asked_by))
+
+    async def look_into(self, case_id: str, *, asked_by: str) -> tuple[Investigation, str, str | None]:
+        """Gather and keep the facts of a case. Returns them with what :meth:`weigh` needs: the model's text, and the chain."""
         link = self.cfg.dispatch
         if not link.url:
             raise ValueError("Seer isn't set up to read Dispatch's cases (dispatch.url)")
@@ -161,19 +167,36 @@ class SeerService:
             case: dict[str, Any] = r.raise_for_status().json()
         except (httpx.HTTPError, ValueError) as e:
             raise PieceAway(f"Dispatch didn't answer: {e}") from e
-        inv = (await investigate(self, case, settle=settle)).model_copy(update={"asked_by": asked_by})
-        text = {e.key: e for e in inv.evidence}
+        inv, text = await look(self, case)
+        inv = inv.model_copy(update={"asked_by": asked_by})
+        self.db.execute("INSERT INTO seer_investigations (id, case_id, asked_by, body, at) VALUES (?, ?, ?, ?, ?)",
+                        (inv.id, inv.case_id, asked_by, dumps(inv.model_dump(mode="json")), iso(inv.at)))
+        return inv, text, case.get("correlation")
+
+    async def weigh(self, inv: Investigation, text: str, correlation: str | None) -> Investigation:
+        """Have the model weigh the facts, once, and post each possible cause on Relay."""
+        inv = await weigh(self, inv, text)
+        fact = {e.key: e for e in inv.evidence}
         with self.db.transaction():
-            self.db.execute("INSERT INTO seer_investigations (id, case_id, body, at) VALUES (?, ?, ?, ?)",
-                            (inv.id, inv.case_id, dumps(inv.model_dump(mode="json")), iso(inv.at)))
+            self._keep(inv)
             for h in inv.hypotheses:
-                cited = [text[k].model_dump(mode="json", include={"source", "ref", "text"}) for k in h.evidence]
+                cited = [fact[k].model_dump(mode="json", include={"source", "ref", "text"}) for k in h.evidence]
                 data = {"investigation_id": inv.id, "case_id": inv.case_id, "summary": f"{SAID[h.verdict]}: {h.cause}",
                         "cause": h.cause, "verdict": h.verdict, "why": h.why, "check": h.check, "evidence": cited,
                         "model": inv.model}  # fmt: skip
                 self.outbox.record("hypothesis.posted", inv.id, data, entities=inv.entities,
-                                   correlation=case.get("correlation"), actor=asked_by)
+                                   correlation=correlation, actor=inv.asked_by)
         return inv
+
+    def _keep(self, inv: Investigation) -> None:
+        self.db.execute("UPDATE seer_investigations SET body = ? WHERE id = ?", (dumps(inv.model_dump(mode="json")), inv.id))
+
+    def unfinished(self) -> None:
+        """Say so on the investigations that were being weighed when Seer stopped. Their facts stand alone."""
+        for r in self.db.query("SELECT body FROM seer_investigations WHERE body LIKE ?", ('%"weighing": true%',)):
+            inv = Investigation.model_validate(loads(r["body"]))
+            if inv.weighing:
+                self._keep(inv.model_copy(update={"weighing": False, "note": STOPPED}))
 
     def investigations(self, case_id: str | None = None, limit: int = 50) -> list[Investigation]:
         """Newest first."""
@@ -187,8 +210,8 @@ class SeerService:
             raise LookupError(f"no investigation {investigation_id!r}")
         return Investigation.model_validate(loads(r["body"]))
 
-    def investigated_since(self, t: datetime) -> int:
-        row = self.db.one("SELECT COUNT(*) AS n FROM seer_investigations WHERE at >= ?", (iso(t),))
+    def investigated_since(self, t: datetime, asked_by: str) -> int:
+        row = self.db.one("SELECT COUNT(*) AS n FROM seer_investigations WHERE at >= ? AND asked_by = ?", (iso(t), asked_by))
         return int(row["n"]) if row else 0
 
     def answers(self, case_id: str | None = None, limit: int = 50) -> list[Answer]:

@@ -106,10 +106,11 @@ class Investigation(BaseModel):
     case_id: str
     title: str
     entities: list[str] = Field(default_factory=list)
-    hypotheses: list[Hypothesis] = Field(description="Likeliest first")
+    hypotheses: list[Hypothesis] = Field(default_factory=list, description="Likeliest first")
     evidence: list[Evidence]
     unread: dict[str, str] = Field(default_factory=dict, description="What couldn't be looked at, and why")
-    note: str = Field("", description="Why there are no hypotheses, when no model could weigh the evidence")
+    weighing: bool = Field(False, description="Whether the model is still at it, so that hypotheses may follow")
+    note: str = Field("", description="Why there are no hypotheses, when no model has weighed the evidence")
     model: str
     usage: dict[str, Any] = Field(default_factory=dict)
     asked_by: str = ""

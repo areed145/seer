@@ -38,7 +38,7 @@ neighbors:                               # MCP servers Seer reads while it answe
 | `priority` | The least a case needs: `low`, `normal`, `high` or `urgent` |
 | `look_back` | How long before the case commands, mode changes and changed settings count |
 | `within` | A case that opened longer ago than this is left alone, such as those already open when you turn this on |
-| `hourly` | The most cases in an hour, because each is a question to the model. The rest wait their turn while they are within `within` |
+| `hourly` | The most cases in an hour that Seer looks into by itself, because each is a question to the model. A look that someone asks for doesn't count. The rest wait their turn while they are within `within` |
 
 | Variable | Sets |
 |---|---|
