@@ -18,7 +18,7 @@ labeled `seer`. The [Ops OS roadmap](https://areed145.github.io/relay/ops-os/roa
 | HTTP API, MCP server, CLI | Built, tested |
 | [Terminal console](../reference/console.md), in a shell and in the browser | Built, tested |
 | Tools over the other pieces: a tool loop over their MCP servers (`neighbors:`), Helm requests gated on approval | Built, tested against in-process MCP servers and a scripted model |
-| Running at the houses | Runs at the lake house. Looking into each case isn't installed there: it comes after control from Conn works ([relay#19](https://github.com/areed145/relay/issues/19)) |
+| Running at the houses | Runs at the lake house, at [the version of December 22](https://github.com/areed145/seer/commit/c3642f2), with the `echo` provider and no model. Looking into each case isn't installed there: it comes after control from Conn works ([relay#19](https://github.com/areed145/relay/issues/19)) |
 
 ## Next steps
 
