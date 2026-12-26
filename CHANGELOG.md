@@ -6,6 +6,7 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Changed
 
+- The project pages say what is built and that Seer isn't installed yet (areed145/relay#290).
 - The terminal console's Home starts with what needs a look, without the banner, and a click or tap on a line opens its tab. The footer has
   only the keys that do something, `?` leaves out the rest in a console that only shows things, and a column with nothing in it isn't
   shown (#25).

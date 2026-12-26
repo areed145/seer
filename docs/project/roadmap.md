@@ -12,11 +12,12 @@ labeled `seer`. The [Ops OS roadmap](https://areed145.github.io/relay/ops-os/roa
 | Providers: `echo`, `anthropic` (Claude Opus 5.5, adaptive thinking, refusal fallbacks) | Built; Anthropic tested against a fake client only |
 | Dispatch worker for `agent:seer` tasks | Built, tested against a fake Dispatch |
 | [Looking into each case](../explanation/investigations.md) as it opens | Built, tested against fakes and, without a model, in the outage drill |
+| Drafts of an alarm or of a case's steps, from a sentence, for a person to check | Built, tested |
 | Outbox to Relay as `agents.<site>.*` | Built, tested over a real NATS |
 | HTTP API, MCP server, CLI | Built, tested |
 | [Terminal console](../reference/console.md), in a shell and in the browser | Built, tested |
 | Tools over the other pieces: a tool loop over their MCP servers (`neighbors:`), Helm requests gated on approval | Built, tested against in-process MCP servers and a scripted model |
-| Running at the houses | Not started |
+| Running at the houses | Not installed ([relay#31](https://github.com/areed145/relay/issues/31)); it comes after control from Conn works ([relay#19](https://github.com/areed145/relay/issues/19)) |
 
 ## Next steps
 
