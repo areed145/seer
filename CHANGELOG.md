@@ -20,6 +20,10 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- Seer remembers what people learned from their cases (areed145/relay#59). With `dispatch.url` set it reads Dispatch's retrospectives and
+  keeps the lesson of each, about the same entities and tagged with the alarm. `dispatch.learn: false` turns that off, and a Dispatch
+  without them changes nothing. `GET /cases/{id}/lessons` and the MCP tool `lessons_for_case` give the lessons that bear on a case, without
+  asking the model. A lesson from the same alarm now ranks first, also in answers and in a look into a case.
 - A look into a case lists what people decided on earlier cases about the same thing, and why (`past decision`), and a Dispatch neighbor's
   `list_decisions` tool lets an answer look them up (areed145/relay#52). It needs a Dispatch with `/decisions`; with an older one they are
   listed as not read.

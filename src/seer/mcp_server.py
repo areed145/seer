@@ -56,6 +56,11 @@ def build_server(svc: SeerService) -> Any:
         return [x.model_dump(mode="json") for x in svc.knowledge.search(query, entities=entities, limit=limit)]
 
     @mcp.tool
+    async def lessons_for_case(case_id: str, limit: int = 5) -> list[dict[str, Any]]:
+        """What earlier cases taught that bears on a Dispatch case, best first, each with why it was picked."""
+        return [x.model_dump(mode="json") for x in await svc.lessons_for(case_id, limit)]
+
+    @mcp.tool
     def add_lesson(title: str, body: str, tags: list[str] | None = None, entities: list[str] | None = None,
                    source: str | None = None) -> dict[str, Any]:
         """Remember something learned. source is where it came from, such as a Dispatch case id."""

@@ -13,7 +13,7 @@ What Seer doesn't cover yet, and the questions still open. Gaps that span pieces
 - **No Lattice tools.** Seer reads Lattice over HTTP to draft an alarm and to see what a case depends on. Lattice has no MCP
   server, so the model can't look up an entity while it answers
   ([relay#26](https://github.com/areed145/relay/issues/26)).
-- **Lessons only come from people.** Nothing proposes a lesson when a case closes
+- **Lessons only come from people.** They write one when Dispatch asks about a big case; nothing proposes one from the others
   ([relay#28](https://github.com/areed145/relay/issues/28)).
 - **Keyword search only.** No embeddings, and no readers for manuals and procedures
   ([relay#29](https://github.com/areed145/relay/issues/29)).

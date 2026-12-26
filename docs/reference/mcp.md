@@ -14,5 +14,6 @@ claude mcp add seer -- seer mcp -c /etc/seer/seer.yaml
 | `investigate_case` | [Look into a case](../explanation/investigations.md): what changed before it, and what could have caused it, with the evidence |
 | `case_investigations` | What Seer already found about a case, newest first |
 | `search_lessons` | Lessons that bear on a question, best first |
+| `lessons_for_case` | What earlier cases taught that bears on a Dispatch case, each with why it was picked |
 | `add_lesson` | Remember something learned |
 | `get_lesson` | One lesson |

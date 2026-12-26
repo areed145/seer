@@ -20,6 +20,7 @@ class DispatchLink(Model):
     token: Secret = None
     agent: str = "seer"
     poll: str = "15s"
+    learn: bool = Field(True, description="Remember the lesson of each retrospective Dispatch keeps")
 
 
 class LatticeLink(Model):

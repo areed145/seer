@@ -189,6 +189,19 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
     async def investigation(investigation_id: str) -> dict[str, Any]:
         return dict(found(lambda: svc.investigation(investigation_id).model_dump(mode="json")))
 
+    @app.get("/cases/{case_id}/lessons", dependencies=g)
+    async def lessons_for(case_id: str, limit: int = Query(5, ge=1, le=50)) -> list[dict[str, Any]]:
+        """What earlier cases taught that bears on a case in Dispatch, best first, each with why it was picked. It doesn't ask the
+        model."""
+        try:
+            return [x.model_dump(mode="json") for x in await svc.lessons_for(case_id, limit)]
+        except LookupError as e:
+            raise HTTPException(404, str(e)) from e
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        except PieceAway as e:
+            raise HTTPException(502, str(e)) from e
+
     @app.get("/lessons", dependencies=g)
     async def lessons(q: str | None = None, entity: Annotated[list[str] | None, Query()] = None,
                       limit: int = Query(50, ge=1, le=500)) -> list[dict[str, Any]]:
