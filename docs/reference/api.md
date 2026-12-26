@@ -12,6 +12,9 @@
 | `POST /drafts/process` | `process`, its name in Dispatch, and `text`, a sentence; returns the [draft change](../explanation/drafts.md#how-cases-are-worked): whether it was `saved`, the process's `version`, all of its `steps`, the `changes` made (`do`, `step`, `about`, and which of `who`, `minutes`, `late` and `place` are `missing` or `guessed`), what was `left_out`, and Dispatch's `problems` and `warnings`. 404 for a process Dispatch doesn't have, 409 when a person has a draft of it or changed it meanwhile, 422 without a text for a process whose steps can't be changed, or when Dispatch can't keep the steps, 503 when the provider can't draft or its model is away, 502 when Dispatch is |
 | `GET /answers?case_id=&limit=` | Answers, newest first |
 | `GET /answers/{id}` | One answer |
+| `POST /investigations` | `case_id`, `asked_by`; looks into a case now, also one that was looked into before, and returns the [investigation](../explanation/investigations.md): its `hypotheses` (`cause`, `verdict`, `evidence`, `why`, `check`), all the `evidence` (`key`, `kind`, `source`, `ref`, `at`, `text`), what was `unread` and why, `weighing` while the model is still at it, and a `note` when no model weighed it. 404 for a case Dispatch doesn't have, 422 without `dispatch.url`, 502 when Dispatch is away |
+| `GET /investigations?case_id=&limit=` | Investigations, newest first |
+| `GET /investigations/{id}` | One investigation |
 | `GET /lessons?q=&entity=&limit=` | All lessons, or the ones that match |
 | `POST /lessons` | `title`, `body`, `tags`, `entities`, `source` |
 | `GET /lessons/{id}` | One lesson |

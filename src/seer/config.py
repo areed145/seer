@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, Self
 
-from pydantic import Field
+from pydantic import Field, field_validator, model_validator
 
 from .neighbors import Neighbor
-from .settings import Model, NodeConfig, Secret, load
+from .settings import Model, NodeConfig, Secret, load, parse_duration
+
+PRIORITIES = ["low", "normal", "high", "urgent"]  # Dispatch's, least first
 
 
 class DispatchLink(Model):
@@ -37,13 +39,53 @@ class SigintLink(Model):
     timeout: float = 30.0
 
 
+class HelmLink(Model):
+    """Read which commands were asked for before a case. Off unless ``url`` is set."""
+
+    url: str | None = None
+    token: Secret = None
+    timeout: float = 10.0
+
+
+class RelayLink(Model):
+    """Read Relay's HTTP API: mode changes, changed settings and last values. ``relay`` is the connection Seer publishes on."""
+
+    url: str | None = None
+    token: Secret = None
+    timeout: float = 15.0
+
+
+class InvestigateConfig(Model):
+    """Look into each case as it opens in Dispatch, without being asked. Off without this section."""
+
+    priority: Literal["low", "normal", "high", "urgent"] = Field("normal", description="The least a case needs")
+    look_back: str = Field("24h", description="How long before a case commands, mode changes and settings count")
+    within: str = Field("1h", description="A case that opened longer ago than this is left alone")
+    hourly: int = Field(12, ge=1, description="The most cases in an hour, because each is a question to the model")
+
+    @field_validator("look_back", "within")
+    @classmethod
+    def _duration(cls, v: str) -> str:
+        parse_duration(v)
+        return v
+
+
 class Config(NodeConfig):
     provider: dict[str, Any] = Field(default_factory=lambda: {"type": "echo"})
     lessons_per_answer: int = Field(5, ge=0, le=50)
     dispatch: DispatchLink = Field(default_factory=DispatchLink)
     lattice: LatticeLink = Field(default_factory=LatticeLink)
     sigint: SigintLink = Field(default_factory=SigintLink)
+    helm: HelmLink = Field(default_factory=HelmLink)
+    relay_api: RelayLink = Field(default_factory=RelayLink)
+    investigate: InvestigateConfig | None = None
     neighbors: list[Neighbor] = Field(default_factory=list, description="MCP servers of the other pieces, as tools")
+
+    @model_validator(mode="after")
+    def _cases(self) -> Self:
+        if self.investigate and not self.dispatch.url:
+            raise ValueError("investigate needs dispatch.url: the cases are Dispatch's")
+        return self
 
 
 def load_config(path: str | Path | None = None, **overrides: Any) -> Config:

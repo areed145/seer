@@ -20,6 +20,7 @@ from . import __version__
 from .config import Config
 from .db import Database
 from .drafts import DraftError
+from .investigate import PieceAway
 from .node import guard, make_bus, mount_basics
 from .process_drafts import TakenError
 from .providers import CannotFill
@@ -43,6 +44,11 @@ class DescriptionIn(BaseModel):
 class ProcessDescriptionIn(BaseModel):
     process: str = Field(description="The process's name in Dispatch", examples=["alarm"])
     text: str = Field(examples=["After triage, have ops check the house within 30 minutes"])
+
+
+class InvestigateIn(BaseModel):
+    case_id: str = Field(description="The case's id in Dispatch")
+    asked_by: str = "api"
 
 
 class LessonIn(BaseModel):
@@ -162,6 +168,26 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
     @app.get("/answers/{answer_id}", dependencies=g)
     async def answer(answer_id: str) -> dict[str, Any]:
         return dict(found(lambda: svc.answer(answer_id).model_dump(mode="json")))
+
+    @app.post("/investigations", dependencies=g, status_code=201)
+    async def investigate(body: InvestigateIn) -> dict[str, Any]:
+        """Look into a case now, also one Seer looked into before. It changes nothing in any piece."""
+        try:
+            return (await svc.investigate(body.case_id, asked_by=body.asked_by)).model_dump(mode="json")
+        except LookupError as e:
+            raise HTTPException(404, str(e)) from e
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        except PieceAway as e:
+            raise HTTPException(502, str(e)) from e
+
+    @app.get("/investigations", dependencies=g)
+    async def investigations(case_id: str | None = None, limit: int = Query(50, ge=1, le=500)) -> list[dict[str, Any]]:
+        return [i.model_dump(mode="json") for i in svc.investigations(case_id, limit)]
+
+    @app.get("/investigations/{investigation_id}", dependencies=g)
+    async def investigation(investigation_id: str) -> dict[str, Any]:
+        return dict(found(lambda: svc.investigation(investigation_id).model_dump(mode="json")))
 
     @app.get("/lessons", dependencies=g)
     async def lessons(q: str | None = None, entity: Annotated[list[str] | None, Query()] = None,

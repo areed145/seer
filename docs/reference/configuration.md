@@ -21,12 +21,24 @@ lessons_per_answer: 5
 dispatch: {url: "http://dispatch.local:8100", token: "${DISPATCH_TOKEN}", agent: seer, poll: 15s}
 lattice: {url: "http://lattice.local:8095", namespace: home, token: "${LATTICE_TOKEN}", timeout: 5}   # optional: pick lessons by what connects to what
 sigint: {url: "http://sigint.local:8000", token: "${SEER_SIGINT_TOKEN}", timeout: 30}   # optional: draft alarms (needs lattice too)
+helm: {url: "http://helm.local:8102", token: "${SEER_HELM_TOKEN}"}               # optional: which commands came before a case
+relay_api: {url: "http://relay.local:8096", token: "${RELAY_TOKEN}"}             # optional: mode changes, settings and last values
+investigate: {priority: normal, look_back: 24h, within: 1h, hourly: 12}          # look into each new case; off without it
 neighbors:                               # MCP servers Seer reads while it answers; see Tools over the other pieces
   - {name: dispatch, url: "http://dispatch.local:8101/mcp", tools: [list_processes, get_case, open_cases, my_work]}
   - {name: helm, url: "http://helm.local:8103/mcp", token: "${SEER_HELM_TOKEN}", tools: [policies, preview, request_command, get_command, pending_commands]}
 ```
 
-`${NAME}` in `http.token` reads the environment, and Seer won't start if it isn't set. `${NAME}` in the `token` of `dispatch`, `lattice`, `sigint` or a neighbor reads the environment, so secrets stay out of the file.
+`${NAME}` in `http.token` reads the environment, and Seer won't start if it isn't set. `${NAME}` in the `token` of `dispatch`, `lattice`, `sigint`, `helm`, `relay_api` or a neighbor reads the environment, so secrets stay out of the file.
+
+`investigate` turns on [looking into each case](../explanation/investigations.md), and needs `dispatch.url`:
+
+| Key | Means |
+|---|---|
+| `priority` | The least a case needs: `low`, `normal`, `high` or `urgent` |
+| `look_back` | How long before the case commands, mode changes and changed settings count |
+| `within` | A case that opened longer ago than this is left alone, such as those already open when you turn this on |
+| `hourly` | The most cases in an hour that Seer looks into by itself, because each is a question to the model. A look that someone asks for doesn't count. The rest wait their turn while they are within `within` |
 
 | Variable | Sets |
 |---|---|

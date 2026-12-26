@@ -39,6 +39,17 @@ def build_server(svc: SeerService) -> Any:
         return (await svc.draft_process(process, text)).model_dump(mode="json")
 
     @mcp.tool
+    async def investigate_case(case_id: str) -> dict[str, Any]:
+        """Look into a Dispatch case: what changed before it, what is happening around it, earlier cases, and what could have
+        caused it, each cause with its evidence. Advice only; it changes nothing."""
+        return (await svc.investigate(case_id, asked_by="mcp")).model_dump(mode="json")
+
+    @mcp.tool
+    def case_investigations(case_id: str) -> list[dict[str, Any]]:
+        """What Seer already found about a case, newest first."""
+        return [i.model_dump(mode="json") for i in svc.investigations(case_id)]
+
+    @mcp.tool
     def search_lessons(query: str, entities: list[str] | None = None, limit: int = 5) -> list[dict[str, Any]]:
         """Lessons that bear on a question, best first."""
         return [x.model_dump(mode="json") for x in svc.knowledge.search(query, entities=entities, limit=limit)]
