@@ -20,7 +20,7 @@ lessons_per_answer: 5
 # The other pieces' MCP servers, as tools for the anthropic provider (read tools, plus Helm's preview and
 # request_command; a request is only sent when a person must approve it). Unset `tools` means read-only tools only.
 # neighbors:
-#   - {name: dispatch, url: "http://localhost:8101/mcp", tools: [list_processes, get_case, open_cases, my_work]}
+#   - {name: dispatch, url: "http://localhost:8101/mcp", tools: [list_processes, get_case, open_cases, my_work, list_decisions]}
 #   - {name: helm, url: "http://localhost:8103/mcp", tools: [policies, preview, request_command, get_command, pending_commands]}
 #   - {name: relay, url: "http://localhost:8097/mcp", tools: [info, list_kinds, get_kind, recent_messages, streams, dead_letters]}
 #   - name: sigint

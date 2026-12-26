@@ -19,6 +19,9 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- A look into a case lists what people decided on earlier cases about the same thing, and why (`past decision`), and a Dispatch neighbor's
+  `list_decisions` tool lets an answer look them up (areed145/relay#52). It needs a Dispatch with `/decisions`; with an older one they are
+  listed as not read.
 - Seer looks into each case as it opens in Dispatch, without being asked: commands, mode changes and changed settings before it, what it
   depends on, other and earlier cases, last values and lessons. It posts what could have caused it, each cause validated, invalidated or
   inconclusive with its evidence, as `agents.<site>.hypothesis.posted`. The facts are there first, while the model weighs them, and each

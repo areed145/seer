@@ -64,6 +64,13 @@ class House:
             "work.*.rule.*": [
                 {"id": "m4", "time": ago(60), "subject": "work.hub.rule.changed",
                  "source": {"service": "dispatch", "site": "hub"}, "data": {"rule": "page:door", "by": "adam"}}]}  # fmt: skip
+        self.decisions: list[dict[str, Any]] | None = [
+            {"id": "d_1", "case_id": "case_0", "title": "The kitchen is cold", "by": "adam", "decided": "Drive out",
+             "why": "The pipes\nwould freeze", "at": ago(2900), "entities": ["lt-kitchen"]},
+            {"id": "d_2", "case_id": "case_1", "title": "The kitchen is cold", "by": "adam", "decided": "Wait", "why": "",
+             "at": ago(1), "entities": ["lt-kitchen"]},
+            {"id": "d_3", "case_id": "case_later", "title": "Cold again", "by": "adam", "decided": "Wait", "why": "",
+             "at": ago(-60), "entities": ["lt-kitchen"]}]  # fmt: skip
         self.down: set[str] = set()
         self.refuses: set[str] = set()
 
@@ -90,6 +97,8 @@ class House:
         if path.startswith("/cases/"):
             found = [c for c in self.cases if c["id"] == path.rsplit("/", 1)[1]]
             return httpx.Response(200, json=found[0]) if found else httpx.Response(404)
+        if path == "/decisions" and self.decisions is not None:
+            return httpx.Response(200, json=[d for d in self.decisions if q["entity"] in d["entities"]])
         if path == "/api/messages":
             assert q["since"]
             return httpx.Response(200, json=self.messages.get(q["subject"], []))
@@ -140,6 +149,8 @@ async def test_the_evidence_comes_from_every_piece() -> None:
     assert inv.evidence[0].text == "The case: The kitchen is cold. The reading was 57 °F, below the limit of 60 °F"
     assert got["upstream", "dispatch", "case_h"] == "This depends on Furnace, which has a case, open: The furnace stopped"
     assert "which a person called a false alarm" in got["past case", "dispatch", "case_0"]
+    said = "On an earlier case, The kitchen is cold, adam decided: Drive out, because “The pipes would freeze”"
+    assert [(e.ref, e.text) for e in inv.evidence if e.kind == "past decision"] == [("case_0", said)], "not this case's own"
     assert got["command", "helm", "cmd_1"] == (
         "adam asked for climate.set_temperature (temperature 45) on Furnace, because “away for the week”: succeeded, "
         "but Helm didn't see it work (nothing heard)")  # fmt: skip
@@ -181,6 +192,16 @@ async def test_nothing_found_is_evidence_too() -> None:
     assert said["mode"] == "lake was in away, with no change in the 24h before"
     assert said["upstream"] == "This depends on Furnace, which had no case then"
     assert {"setting", "past case", "other case"} <= said.keys()
+
+
+async def test_a_dispatch_that_keeps_no_decisions_is_not_one_where_nobody_decided() -> None:
+    house = House()
+    house.decisions = None
+    inv = await build(house, Model([])).investigate("case_1")
+    assert inv.unread == {"past decisions": "this Dispatch doesn't keep them"}
+    house.decisions = []
+    inv = await build(house, Model([])).investigate("case_1")
+    assert "Nobody has decided anything about the same thing before" in {e.text for e in inv.evidence}
 
 
 async def test_a_verdict_needs_evidence_that_is_not_the_alarm() -> None:
