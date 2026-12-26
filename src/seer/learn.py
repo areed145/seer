@@ -4,7 +4,8 @@ When a big case is over, Dispatch asks whoever worked it what they learned, and 
 ``dispatch.poll`` and keeps the lesson of each, about the same entities and tagged with the alarm that opened the case, so that
 :mod:`seer.recall` finds it for the next case like it. No model has a part in it: the words are the person's.
 
-One that is written again changes its lesson. A lesson that a person deleted here stays deleted, unless they write another.
+One that is written again changes its lesson's words, and leaves the tags and entities a person may have
+added to it. A lesson that a person deleted here stays deleted, unless they write another.
 """
 
 from __future__ import annotations
@@ -74,7 +75,8 @@ class Learner:
         with db.transaction():
             row = db.one("SELECT lesson_id FROM seer_learned WHERE case_id = ?", (r["case_id"],))
             try:
-                lesson = self.svc.update_lesson(row["lesson_id"], actor=who, **fields) if row else None
+                words = {"title": fields["title"], "body": fields["body"]}
+                lesson = self.svc.update_lesson(row["lesson_id"], actor=who, **words) if row else None
             except LookupError:  # it was deleted here
                 lesson = None
             lesson = lesson or self.svc.add_lesson(**fields, actor=who)

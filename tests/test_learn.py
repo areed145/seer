@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -80,8 +81,10 @@ async def test_a_retrospective_becomes_a_lesson_once(svc: SeerService, dispatch:
 async def test_one_written_again_changes_its_lesson(svc: SeerService, dispatch: Dispatch) -> None:
     learner = Learner(svc)
     [first] = await learner.once()
+    svc.update_lesson(first, tags=["kitchen-cold", "breaker"])
     dispatch.said = [COLD | {"id": "ret_2", "lesson": "Check both breakers", "why": ""}]
     assert await learner.once() == [first]
+    assert svc.knowledge.get(first).tags == ["kitchen-cold", "breaker"], "what a person added stays"
     assert svc.knowledge.get(first).body == "Check both breakers" and len(svc.knowledge.all()) == 1
 
 
@@ -134,6 +137,26 @@ async def test_the_next_case_like_it_shows_the_lesson(svc: SeerService) -> None:
     general = svc.add_lesson("Garage filter sizes", "It takes a 16x25.")
     svc.add_lesson("Garage breaker labels", "They are on the lid. Replace the filter.")
     assert await shown("case_5") == [(general.id, "its words match")]
+
+
+@pytest.mark.parametrize("away", ["not set up", "refuses", "hangs"])
+async def test_without_lattice_a_lesson_about_something_else_is_not_shown(
+    dispatch: Dispatch, monkeypatch: pytest.MonkeyPatch, away: str
+) -> None:
+    async def answer(req: httpx.Request) -> httpx.Response:
+        if req.url.host == "dispatch":
+            return dispatch(req)
+        if away == "hangs":
+            await asyncio.sleep(60)
+        return httpx.Response(503)
+
+    monkeypatch.setattr("seer.recall.SOON", 0.05)
+    lattice = {} if away == "not set up" else {"lattice": {"url": "http://lattice", "namespace": "home"}}
+    cfg = config(dispatch={"url": "http://dispatch"}, **lattice)
+    svc = SeerService(cfg, Database("memory"), MemoryBus("seer", "lake"), links=Connections(cfg, httpx.MockTransport(answer)))
+    svc.add_lesson("Front door is open", "The latch sticks", entities=["ent_FRONT"])
+    same = svc.add_lesson("It sticks", "Push it", entities=["ent_DOOR"])
+    assert [x.id for x in await svc.lessons_for("case_4")] == [same.id]
 
 
 async def test_the_same_alarm_comes_before_the_same_entity(svc: SeerService) -> None:

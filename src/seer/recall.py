@@ -8,6 +8,7 @@ keeps neither. Without Lattice, or when it doesn't answer, lessons rank by the e
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass, field
 from typing import Any
@@ -20,6 +21,8 @@ from .knowledge import Knowledge, words
 from .models import Lesson, RecalledLesson
 
 log = logging.getLogger("seer.recall")
+
+SOON = 1.5  # seconds to wait for Lattice when a person is waiting for a page
 
 
 @dataclass
@@ -100,7 +103,11 @@ async def recall(knowledge: Knowledge, links: Connections, question: str, entiti
     if limit < 1:
         return []
     own = set(entities)
-    near = await links.around(entities)
+    try:
+        near = await asyncio.wait_for(links.around(entities), SOON if strict else None)
+    except TimeoutError:
+        log.warning("Lattice took more than %s s to say what %s connects to", SOON, ", ".join(entities))
+        near = None
     related = {**near.downstream, **near.upstream} if near else {}
     alarms: dict[str, bool] = {root: True} if root else {}
     asked = set(words(question))
@@ -112,6 +119,8 @@ async def recall(knowledge: Knowledge, links: Connections, question: str, entiti
             return (4, True, "it is from the same alarm") if same else (3, True, "it is about the same entity")
         if same:
             return 2, True, "it is from the same alarm, about something else"
+        if about and near is None and strict:
+            return 0, False, "it is about something else, and Lattice didn't say whether that is connected"
         if not about or near is None:
             title = set(words(x.title))
             alike = not strict or len(title & asked) >= max(2, len(title) / 2)
