@@ -11,6 +11,7 @@ labeled `seer`. The [Ops OS roadmap](https://areed145.github.io/relay/ops-os/roa
 | Answers with cited lessons, kept and published | Built, tested |
 | Providers: `echo`, `anthropic` (Claude Opus 5.5, adaptive thinking, refusal fallbacks) | Built; Anthropic tested against a fake client only |
 | Dispatch worker for `agent:seer` tasks | Built, tested against a fake Dispatch |
+| [Looking into each case](../explanation/investigations.md) as it opens | Built, tested against fakes and, without a model, in the outage drill |
 | Outbox to Relay as `agents.<site>.*` | Built, tested over a real NATS |
 | HTTP API, MCP server, CLI | Built, tested |
 | [Terminal console](../reference/console.md), in a shell and in the browser | Built, tested |

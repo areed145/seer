@@ -15,10 +15,10 @@ Ask these in order. The first "yes" decides.
    the task.
 4. **Is it a change to equipment?** Helm. Seer may preview and request a command; a person approves it.
 5. **Is it getting a message there?** Relay.
-6. **Is it reasoning over what the pieces know, or remembering what was learned** (lessons, answers, retrieval,
+6. **Is it reasoning over what the pieces know, or remembering what was learned** (lessons, answers, [looks into a case](investigations.md), retrieval,
    providers)? **It belongs in Seer.**
 
-A shorter test: *if deleting Seer's database would lose it, it must be a lesson or an answer; anything else belongs
+A shorter test: *if deleting Seer's database would lose it, it must be a lesson, an answer or an investigation; anything else belongs
 to another piece.*
 
 ## Outside Seer

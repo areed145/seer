@@ -7,16 +7,20 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from datetime import datetime
 from typing import Any
+from urllib.parse import quote
 
+import httpx
 from relay import new_id
 
 from .bus import Bus, Outbox
 from .config import Config
 from .db import Database, dumps, iso, loads, now
 from .drafts import Drafter
+from .investigate import SAID, Investigator, PieceAway, investigate
 from .knowledge import Knowledge
-from .models import AlarmDraft, Answer, Lesson, ProcessDraft
+from .models import AlarmDraft, Answer, Investigation, Lesson, ProcessDraft
 from .neighbors import Toolbox
 from .process_drafts import ProcessDrafter
 from .providers import Filled, Provider, build_provider, fill
@@ -29,7 +33,14 @@ CREATE TABLE IF NOT EXISTS seer_answers (
   body     TEXT NOT NULL,
   case_id  TEXT,
   at       TEXT NOT NULL
-)
+);
+CREATE TABLE IF NOT EXISTS seer_investigations (
+  id       TEXT PRIMARY KEY,
+  case_id  TEXT NOT NULL,
+  body     TEXT NOT NULL,
+  at       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS seer_investigations_case ON seer_investigations (case_id)
 """
 
 
@@ -53,6 +64,8 @@ class SeerService:
             from .worker import DispatchWorker
 
             self._tasks.append(asyncio.create_task(DispatchWorker(self).run(), name="seer-worker"))
+        if self.cfg.investigate:
+            self._tasks.append(asyncio.create_task(Investigator(self).run(), name="seer-investigator"))
 
     async def connect(self) -> None:
         await self.bus.start()
@@ -72,7 +85,8 @@ class SeerService:
     def info(self) -> dict[str, Any]:
         return {"site": self.cfg.site, "relay": self.cfg.relay.enabled, "connected": self.bus.connected,
                 "provider": self.provider.name, "lessons": len(self.knowledge.all(10_000)),
-                "dispatch": self.cfg.dispatch.url is not None, "unsent_events": self.outbox.unsent(),
+                "dispatch": self.cfg.dispatch.url is not None, "investigates": self.cfg.investigate is not None,
+                "unsent_events": self.outbox.unsent(),
                 "neighbors": [n.name for n in self.cfg.neighbors], "unreachable": dict(self.tools.unreachable)}
 
     # -- lessons ---------------------------------------------------------------------------------------------
@@ -133,6 +147,49 @@ class SeerService:
     async def draft_process(self, process: str, text: str) -> ProcessDraft:
         """Turn a sentence into a draft change to a process in Dispatch (:mod:`seer.process_drafts`)."""
         return await ProcessDrafter(self).draft(process, text)
+
+    # -- investigations --------------------------------------------------------------------------------------
+    async def investigate(self, case_id: str, *, asked_by: str = "api", settle: bool = True) -> Investigation:
+        """Look into a case (:mod:`seer.investigate`), keep what came of it, and post each possible cause on Relay."""
+        link = self.cfg.dispatch
+        if not link.url:
+            raise ValueError("Seer isn't set up to read Dispatch's cases (dispatch.url)")
+        try:
+            r = await self.links.client(link.url, link.token, 10).get(f"/cases/{quote(case_id, safe='')}")
+            if r.status_code == 404:
+                raise LookupError(f"Dispatch has no case {case_id!r}")
+            case: dict[str, Any] = r.raise_for_status().json()
+        except (httpx.HTTPError, ValueError) as e:
+            raise PieceAway(f"Dispatch didn't answer: {e}") from e
+        inv = (await investigate(self, case, settle=settle)).model_copy(update={"asked_by": asked_by})
+        text = {e.key: e for e in inv.evidence}
+        with self.db.transaction():
+            self.db.execute("INSERT INTO seer_investigations (id, case_id, body, at) VALUES (?, ?, ?, ?)",
+                            (inv.id, inv.case_id, dumps(inv.model_dump(mode="json")), iso(inv.at)))
+            for h in inv.hypotheses:
+                cited = [text[k].model_dump(mode="json", include={"source", "ref", "text"}) for k in h.evidence]
+                data = {"investigation_id": inv.id, "case_id": inv.case_id, "summary": f"{SAID[h.verdict]}: {h.cause}",
+                        "cause": h.cause, "verdict": h.verdict, "why": h.why, "check": h.check, "evidence": cited,
+                        "model": inv.model}  # fmt: skip
+                self.outbox.record("hypothesis.posted", inv.id, data, entities=inv.entities,
+                                   correlation=case.get("correlation"), actor=asked_by)
+        return inv
+
+    def investigations(self, case_id: str | None = None, limit: int = 50) -> list[Investigation]:
+        """Newest first."""
+        where, args = ("WHERE case_id = ? ", (case_id, limit)) if case_id else ("", (limit,))
+        rows = self.db.query(f"SELECT body FROM seer_investigations {where}ORDER BY at DESC LIMIT ?", args)
+        return [Investigation.model_validate(loads(r["body"])) for r in rows]
+
+    def investigation(self, investigation_id: str) -> Investigation:
+        r = self.db.one("SELECT body FROM seer_investigations WHERE id = ?", (investigation_id,))
+        if r is None:
+            raise LookupError(f"no investigation {investigation_id!r}")
+        return Investigation.model_validate(loads(r["body"]))
+
+    def investigated_since(self, t: datetime) -> int:
+        row = self.db.one("SELECT COUNT(*) AS n FROM seer_investigations WHERE at >= ?", (iso(t),))
+        return int(row["n"]) if row else 0
 
     def answers(self, case_id: str | None = None, limit: int = 50) -> list[Answer]:
         if case_id:

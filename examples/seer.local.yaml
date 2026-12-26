@@ -12,6 +12,11 @@ lessons_per_answer: 5
 # lattice: {url: "http://localhost:8095", namespace: home}     # pick lessons by what connects to what
 # dispatch: {url: "http://localhost:8100", token: "${DISPATCH_TOKEN}", agent: seer, poll: 15s}
 
+# Look into each case as it opens in Dispatch: what changed before it, and what could have caused it (needs dispatch.url):
+# helm: {url: "http://localhost:8102", token: "${SEER_HELM_TOKEN}"}
+# relay_api: {url: "http://localhost:8096"}
+# investigate: {priority: normal, look_back: 24h, within: 1h, hourly: 12}
+
 # The other pieces' MCP servers, as tools for the anthropic provider (read tools, plus Helm's preview and
 # request_command; a request is only sent when a person must approve it). Unset `tools` means read-only tools only.
 # neighbors:

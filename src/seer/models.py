@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -75,4 +75,42 @@ class Answer(BaseModel):
     usage: dict[str, Any] = Field(default_factory=dict)
     steps: list[dict[str, Any]] = Field(default_factory=list, description="Tool calls made on the other pieces")
     asked_by: str
+    at: datetime
+
+
+class Evidence(BaseModel):
+    """One fact Seer found about a case, from the piece that owns it."""
+
+    key: str = Field(description="What a hypothesis cites it by, such as e3")
+    kind: str = Field(description="alarm, joined, upstream, command, mode, setting, value, other case, past case or lesson")
+    source: str = Field(description="The piece it was read from")
+    ref: str | None = Field(None, description="The record's id there. Null when the fact is that nothing was found")
+    at: datetime | None = None
+    text: str
+
+
+class Hypothesis(BaseModel):
+    """A possible cause of a case, and what the evidence says about it."""
+
+    cause: str
+    verdict: Literal["validated", "invalidated", "inconclusive"]
+    evidence: list[str] = Field(default_factory=list, description="Keys of the evidence it rests on, for or against")
+    why: str = ""
+    check: str = Field("", description="What a person could look at that would settle it")
+
+
+class Investigation(BaseModel):
+    """What Seer found about a case when it opened, and what could have caused it. Advice: the person on the case decides."""
+
+    id: str
+    case_id: str
+    title: str
+    entities: list[str] = Field(default_factory=list)
+    hypotheses: list[Hypothesis] = Field(description="Likeliest first")
+    evidence: list[Evidence]
+    unread: dict[str, str] = Field(default_factory=dict, description="What couldn't be looked at, and why")
+    note: str = Field("", description="Why there are no hypotheses, when no model could weigh the evidence")
+    model: str
+    usage: dict[str, Any] = Field(default_factory=dict)
+    asked_by: str = ""
     at: datetime

@@ -92,6 +92,26 @@ def _draft_process(cfg: Config, a: argparse.Namespace) -> None:
             print(f"{what}: {'; '.join(rows)}")
 
 
+def _investigate(cfg: Config, a: argparse.Namespace) -> None:
+    from .app import build_service
+    from .investigate import SAID, PieceAway
+
+    try:
+        inv = asyncio.run(build_service(cfg).investigate(a.case, asked_by="cli"))
+    except (LookupError, ValueError, PieceAway) as e:
+        sys.exit(f"seer: {e}")
+    print(inv.title)
+    for h in inv.hypotheses:
+        print(f"\n{SAID[h.verdict]}: {h.cause}\n  {h.why} [{', '.join(h.evidence)}]")
+        if h.check:
+            print(f"  to settle it: {h.check}")
+    print(f"\n{inv.note or 'What Seer found:'}")
+    for x in inv.evidence:
+        print(f"  {x.key:4} {x.text}" + (f" [{x.ref}]" if x.ref else ""))
+    for what, why in inv.unread.items():
+        print(f"  not looked at: {what} ({why})")
+
+
 def _lesson(cfg: Config, a: argparse.Namespace) -> None:
     from .app import build_service
 
@@ -153,6 +173,8 @@ def main(argv: list[str] | None = None) -> None:
     pp = sub.add_parser("draft-process", help="turn a sentence into a draft change to a process in Dispatch")
     pp.add_argument("process", help="its name in Dispatch, such as alarm")
     pp.add_argument("text")
+    ip = sub.add_parser("investigate", help="look into a case in Dispatch: what changed before it, and what could have caused it")
+    ip.add_argument("case", help="its id in Dispatch")
     lp = sub.add_parser("lesson", help="remember a lesson")
     lp.add_argument("title")
     lp.add_argument("body")
@@ -166,5 +188,6 @@ def main(argv: list[str] | None = None) -> None:
     except Exception as e:
         sys.exit(f"seer: {e}")
     {None: _console, "serve": _serve, "mcp": _mcp, "ask": _ask, "draft": _draft, "draft-process": _draft_process,
+     "investigate": _investigate,
      "lesson": _lesson, "worker": _worker,
      "demo": _demo}[a.cmd](cfg, a)

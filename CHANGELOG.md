@@ -19,6 +19,11 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- Seer looks into each case as it opens in Dispatch, without being asked: commands, mode changes and changed settings before it, what it
+  depends on, other and earlier cases, last values and lessons. It posts what could have caused it, each cause validated, invalidated or
+  inconclusive with its evidence, as `agents.<site>.hypothesis.posted`. Off without the new `investigate` section; it needs `dispatch.url`,
+  and reads more with the new `helm` and `relay_api`. Also `POST` and `GET /investigations`, the MCP tools `investigate_case` and
+  `case_investigations`, and `seer investigate` (areed145/relay#67).
 - Seer turns a sentence into a draft change to a process in Dispatch, for a person to check: `POST /drafts/process`, the MCP tool
   `draft_process` and `seer draft-process`. Needs `dispatch.url` and a Dispatch that lets an agent keep a draft
   (areed145/dispatch#66).

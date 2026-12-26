@@ -16,6 +16,7 @@ flowchart LR
 - [Principle and scope](scope.md)
 - [Lessons](lessons.md): what Seer remembers and how it finds it.
 - [Answers and providers](answers.md): how an answer is made, and the model behind it.
+- [Looking into each case](investigations.md): the facts and the possible causes Seer puts on a case as it opens.
 - [Tools over the other pieces](tools.md): how Seer reads the other pieces while it answers, and why a command
   always waits for a person.
 - [Agent steps in Dispatch](dispatch.md): Seer as a worker in a process.

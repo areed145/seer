@@ -7,6 +7,8 @@ What Seer doesn't cover yet, and the questions still open. Gaps that span pieces
 
 - **Never run against a real model or the real pieces.** The Anthropic provider is tested against a fake client, and
   the tool loop against in-process MCP servers ([relay#27](https://github.com/areed145/relay/issues/27)).
+- **An investigation is one question.** Seer gathers the same evidence for every case and asks the model once; it doesn't follow a
+  lead, look at readings over time or read a manual. It looks once, as the case opens, and again only when asked.
 - **No Lattice tools.** Lattice has no MCP server, so Seer can't look up an entity while it answers
   ([relay#26](https://github.com/areed145/relay/issues/26)).
 - **Lessons only come from people.** Nothing proposes a lesson when a case closes
