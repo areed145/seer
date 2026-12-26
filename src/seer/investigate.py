@@ -307,6 +307,25 @@ class _Gathering:
         elif not seen and self.entities:
             self.add("past case", "dispatch", "No earlier case about the same thing")
 
+    async def decided(self) -> None:
+        """What people decided when something was wrong with the same thing before."""
+        seen: dict[str, dict[str, Any]] = {}
+        for e in self.entities:
+            try:
+                rows = await self.get("dispatch", "/decisions", entity=e, limit=2 * MOST)
+            except httpx.HTTPStatusError as err:
+                if err.response.status_code != 404:
+                    raise
+                self.unread["past decisions"] = "this Dispatch doesn't keep them"
+                return
+            seen |= {d["id"]: d for d in rows if d["case_id"] != self.case["id"]}
+        for d in sorted(seen.values(), key=lambda d: str(d["at"]), reverse=True)[:MOST]:
+            why = f", because “{tidy(d['why'], 200)}”" if d.get("why") else ""
+            said = f"On an earlier case, {tidy(d['title'], 100)}, {d['by']} decided: {tidy(d['decided'], 100)}{why}"
+            self.add("past decision", "dispatch", said, d["case_id"], d["at"])
+        if not seen and self.entities:
+            self.add("past decision", "dispatch", "Nobody has decided anything about the same thing before")
+
     async def others(self) -> None:
         (got, more), own = await self.cases(), set(self.entities)
         # one about the same thing is among the earlier cases
@@ -429,10 +448,12 @@ class _Gathering:
         await asyncio.gather(
             self.check("dispatch", "cases upstream", self.upstream),
             self.check("dispatch", "earlier cases", self.past), self.check("dispatch", "other cases", self.others),
+            self.check("dispatch", "past decisions", self.decided),
             self.check("helm", "commands", self.commands), self.check("relay", "mode changes", self.modes),
             self.check("relay", "changed settings", self.settings), self.check("relay", "last values", self.values),
             self.check("seer", "lessons", self.lessons))  # fmt: skip
-        order = ["alarm", "joined", "upstream", "command", "mode", "setting", "value", "other case", "past case", "lesson"]
+        order = ["alarm", "joined", "upstream", "command", "mode", "setting", "value", "other case", "past case", "past decision",
+                 "lesson"]
         rows = [e for kind in order for e in self.found.get(kind, [])]
         for n, e in enumerate(rows, 1):
             e.key = f"e{n}"

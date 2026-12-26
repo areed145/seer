@@ -40,7 +40,8 @@ def build_server(svc: SeerService) -> Any:
 
     @mcp.tool
     async def investigate_case(case_id: str) -> dict[str, Any]:
-        """Look into a Dispatch case: what changed before it, what is happening around it, earlier cases, and what could have
+        """Look into a Dispatch case: what changed before it, what is happening around it, earlier cases and what was
+        decided on them, and what could have
         caused it, each cause with its evidence. Advice only; it changes nothing."""
         return (await svc.investigate(case_id, asked_by="mcp")).model_dump(mode="json")
 

@@ -82,7 +82,9 @@ class Evidence(BaseModel):
     """One fact Seer found about a case, from the piece that owns it."""
 
     key: str = Field(description="What a hypothesis cites it by, such as e3")
-    kind: str = Field(description="alarm, joined, upstream, command, mode, setting, value, other case, past case or lesson")
+    kind: str = Field(
+        description="alarm, joined, upstream, command, mode, setting, value, other case, past case, past decision or lesson"
+    )
     source: str = Field(description="The piece it was read from")
     ref: str | None = Field(None, description="The record's id there. Null when the fact is that nothing was found")
     at: datetime | None = None

@@ -21,6 +21,7 @@ Seer gathers the evidence itself, with the same checks for every case. The model
 | `setting` | Relay | Changes to a setup, a page rule or a process |
 | `value` | Relay | The last values of what the case is about, with their quality |
 | `other case`, `past case` | Dispatch | What else was open when it opened, or had closed in the hour before, at the same site first, and earlier cases about the same thing, false alarms marked |
+| `past decision` | Dispatch | What people [decided](https://areed145.github.io/dispatch/explanation/cases/#decisions) on earlier cases about the same thing, and why. A Dispatch that keeps none is listed as not read |
 | `lesson` | Seer | The [lessons that apply](answers.md#which-lessons-and-why) |
 
 Each line has the id of its record, so a person can open it. That nothing was found is a line too, because it can rule a cause out. A
