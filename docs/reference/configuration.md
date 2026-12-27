@@ -42,7 +42,7 @@ neighbors:                               # MCP servers Seer reads while it answe
 
 | Variable | Sets |
 |---|---|
-| `SEER_CONFIG` | The config file |
+| `SEER_CONFIG` | The config file. Seer doesn't start when it isn't there; leave it empty to run without one |
 | `SEER_SITE`, `SEER_STORE`, `SEER_PORT` | `site`, `store`, `http.port` |
 | `SEER_TOKEN` | `http.token`, the bearer token for the API |
 | `OPS_OS_LINKS` | Where a person opens each piece's console, for the `0` key: `conn=:8110,relay=:8096`. The same value for every piece |
