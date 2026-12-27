@@ -105,6 +105,8 @@ class Connections:
                         r.raise_for_status()
                         got = r.json()
                         if near.own & {x["id"] for x in got["entities"]}:
+                            into[e] = e  # known now, whether or not its name can be read
+                            near.told.add(e)
                             named = await http.get(f"{at}{quote(e)}")
                             into[e] = (named.json().get("name") if named.status_code == 200 else None) or e
                             break
@@ -161,8 +163,10 @@ async def recall(knowledge: Knowledge, links: Connections, question: str, entiti
     except TimeoutError:
         log.warning("Lattice took more than %s s to say what %s connects to", SOON, ", ".join(entities))
         near = None
+    if near:
+        own |= near.own
     if near and near.cut:  # there is more than Lattice lists, so ask about what lessons name
-        listed = {*own, *near.own, *near.upstream, *near.downstream}
+        listed = {*own, *near.upstream, *near.downstream}
         try:
             others = dict.fromkeys(e for x in knowledge.all() for e in x.entities if e not in listed)
             await asyncio.wait_for(links.look_back(near, list(others)), by - loop.time() if strict else None)

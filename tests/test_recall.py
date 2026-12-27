@@ -36,6 +36,7 @@ class Fake:
         self.asked: list[str] = []
         self.wells = 0  # more of them on the station than Lattice lists
         self.lists = 3
+        self.merged: dict[str, str] = {}
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         self.asked.append(str(req.url))
@@ -50,11 +51,12 @@ class Fake:
         if self.lattice_down:
             raise httpx.ConnectError("down")
         eid = req.url.path.split("/")[5]
-        if eid not in UP:
+        if eid not in UP and eid not in self.merged:
             return httpx.Response(404)
         if not req.url.path.endswith("/impact"):
             return httpx.Response(200, json={"id": eid, "name": f"field/{eid}"})
         down = req.url.params["direction"] == "downstream"
+        eid = self.merged.get(eid, eid)
         rows = (DOWN if down else UP)[eid]
         if self.wells and eid == "station" and down:
             rows = [f"well-{i}" for i in range(self.wells)]
@@ -163,6 +165,25 @@ async def test_a_well_past_the_ones_lattice_lists_still_counts_as_affected(monke
     fake.asked.clear()
     fake.wells = 3  # it lists them all, so there is nothing more to ask
     assert await s.lessons_for("case_2") == [] and not any("other" in a or "well-4" in a for a in fake.asked)
+
+
+async def test_a_well_whose_name_cannot_be_read_is_still_connected(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = Fake()
+    fake.wells = 5
+    monkeypatch.setitem(UP, "well-4", ["station"])
+    s = seer(fake)
+    s.links = Connections(s.cfg, httpx.MockTransport(
+        lambda r: fake(r) if r.url.path.endswith("/impact") else httpx.Response(200, text="{")))
+    s.add_lesson("It freezes first", "Close its choke.", entities=["well-4"])
+    [x] = [r for r in (await s.ask(QUESTION, entities=["station"])).recalled if "freezes" in r["title"]]
+    assert (x["why"], x["applies"]) == ("it is about well-4, which this affects", True)
+
+
+async def test_a_lesson_names_what_the_thing_was_merged_into() -> None:
+    fake = Fake()
+    fake.merged = {"old-station": "station"}
+    [x] = (await seer(fake).ask(QUESTION, entities=["old-station"])).recalled
+    assert x["why"] == "it is about the same entity"
 
 
 async def test_what_lattice_left_out_is_unknown_when_it_cannot_be_asked(monkeypatch: pytest.MonkeyPatch) -> None:
