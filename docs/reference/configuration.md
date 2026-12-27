@@ -19,7 +19,7 @@ http:
 provider: {type: anthropic, model: claude-opus-5-5, effort: high, max_tokens: 16000, fallbacks: true, max_steps: 12}
 lessons_per_answer: 5
 dispatch: {url: "http://dispatch.local:8100", token: "${DISPATCH_TOKEN}", agent: seer, poll: 15s, learn: true}   # learn: remember the lesson of each retrospective
-lattice: {url: "http://lattice.local:8095", namespace: home, token: "${LATTICE_TOKEN}", timeout: 5}   # optional: pick lessons by what connects to what
+lattice: {url: "http://lattice.local:8095", namespace: home, token: "${LATTICE_TOKEN}", timeout: 5}   # optional: pick lessons by what connects to what. A thing this namespace lacks is looked for in the others the token can read
 sigint: {url: "http://sigint.local:8000", token: "${SEER_SIGINT_TOKEN}", timeout: 30}   # optional: draft alarms (needs lattice too)
 helm: {url: "http://helm.local:8102", token: "${SEER_HELM_TOKEN}"}               # optional: which commands came before a case
 relay_api: {url: "http://relay.local:8096", token: "${RELAY_TOKEN}"}             # optional: mode changes, settings and last values
