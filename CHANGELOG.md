@@ -23,6 +23,8 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Fixed
 
+- A tool call to another piece's MCP server no longer goes out on a connection that the piece is about to close: an idle one is let
+  go after 2 seconds, as Seer's other calls already did. The `mcp` extra needs fastmcp 4 (#42).
 - An alarm drafted for a lock isn't the wrong way round (#40): the model is told what on and off are for it. A `lock.` of Home
   Assistant reads on when it is locked, and a `binary_sensor.` on a lock when it is unlocked.
 - Seer no longer loses a request to Lattice or Dispatch now and then (#38). It lets an idle connection go before the

@@ -21,7 +21,7 @@ from typing import Any
 
 from pydantic import Field
 
-from .settings import Model, Secret
+from .settings import KEPT, Model, Secret
 
 log = logging.getLogger("seer.neighbors")
 
@@ -103,6 +103,17 @@ def _data(result: Any) -> Any:
     return data
 
 
+def _kept(headers: dict[str, str] | None = None, timeout: Any = None, auth: Any = None, **kw: Any) -> Any:
+    """The HTTP client of a neighbor's MCP server, which lets an idle connection go before the neighbor does (``KEPT``)."""
+    import httpx2  # fastmcp's own, with the same limits as httpx
+
+    # Without a read timeout, because the MCP session times its own requests.
+    return httpx2.AsyncClient(headers=headers, auth=auth, timeout=timeout or httpx2.Timeout(30.0, read=None), **kw,
+                              limits=httpx2.Limits(max_connections=KEPT.max_connections,
+                                                   max_keepalive_connections=KEPT.max_keepalive_connections,
+                                                   keepalive_expiry=KEPT.keepalive_expiry))
+
+
 class Toolbox:
     """The neighbors' MCP tools, connected on first use and kept open until :meth:`close`.
 
@@ -126,15 +137,14 @@ class Toolbox:
             if self._stack is not None:
                 return
             from fastmcp import Client
+            from fastmcp.client.transports import StreamableHttpTransport
 
             self._stack = contextlib.AsyncExitStack()
             for n in self.neighbors:
-                transport = self.transports.get(n.name, n.url)
-                kw: dict[str, Any] = {"timeout": n.timeout}
-                if n.token and isinstance(transport, str):
-                    kw["auth"] = n.token
                 try:
-                    client = await self._stack.enter_async_context(Client(transport, **kw))
+                    transport = self.transports.get(n.name) or StreamableHttpTransport(
+                        n.url, auth=n.token, httpx_client_factory=_kept)
+                    client = await self._stack.enter_async_context(Client(transport, timeout=n.timeout))
                     listed = await client.list_tools()
                 except Exception as e:  # one neighbor down must not stop Seer answering
                     log.warning("neighbor %s at %s is unreachable: %s", n.name, n.url, e)
