@@ -37,6 +37,7 @@ class Fake:
         self.wells = 0  # more of them on the station than Lattice lists
         self.lists = 3
         self.merged: dict[str, str] = {}
+        self.space = "field"  # the namespace that has all of this
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         self.asked.append(str(req.url))
@@ -50,7 +51,11 @@ class Fake:
             return httpx.Response(200, json=alarms if req.url.params["entity"] in self.in_alarm else [])
         if self.lattice_down:
             raise httpx.ConnectError("down")
-        eid = req.url.path.split("/")[5]
+        if req.url.path == "/api/":
+            return httpx.Response(200, json={"namespaces": [{"name": n} for n in dict.fromkeys(["field", self.space])]})
+        space, eid = req.url.path.split("/")[3], req.url.path.split("/")[5]
+        if space != self.space:
+            return httpx.Response(404)
         if eid not in UP and eid not in self.merged:
             return httpx.Response(404)
         if not req.url.path.endswith("/impact"):
@@ -70,6 +75,20 @@ def seer(fake: Fake, **kw: Any) -> SeerService:
     s.add_lesson("When the station trips, every well alarms", "Know the equipment: an alarm on a well is a symptom.",
                  entities=["station"])
     return s
+
+
+async def test_a_thing_in_another_namespace_is_found_there() -> None:
+    """One Lattice can hold several projects, and a case can be about any of them (areed145/relay#452)."""
+    fake = Fake()
+    fake.space = "airfield"
+    near = await seer(fake).links.around(["well"])
+    assert near and near.upstream == {e: f"field/{e}" for e in UP["well"][:3]}
+
+
+async def test_the_other_namespaces_are_asked_only_for_what_the_configured_one_lacks() -> None:
+    fake = Fake()
+    await seer(fake).links.around(["well"])
+    assert fake.asked and all("/api/ns/field/" in u for u in fake.asked)
 
 
 async def test_an_upstream_lesson_applies_only_while_upstream_is_in_alarm() -> None:

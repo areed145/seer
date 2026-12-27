@@ -214,8 +214,9 @@ class _Gathering:
 
         async def one(i: str) -> None:
             try:
-                got = await self.get("lattice", f"/api/ns/{quote(link.namespace)}/entities/{quote(i, safe='')}")
-                self.names[i] = got["name"] or i
+                r = await self.svc.links.of_entity(i)
+                r.raise_for_status()
+                self.names[i] = r.json()["name"] or i
             except (httpx.HTTPError, LookupError, TypeError, ValueError):
                 pass
 

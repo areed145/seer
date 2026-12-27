@@ -51,6 +51,7 @@ class Connections:
         self.cfg = cfg
         self._transport = transport
         self._clients: dict[str, httpx.AsyncClient] = {}
+        self._spaces: dict[str, str] = {}  # an entity that isn't in the configured namespace, and the one it is in
 
     def client(self, url: str, token: str | None, timeout: float) -> httpx.AsyncClient:
         if url not in self._clients:
@@ -59,18 +60,38 @@ class Connections:
                                                    transport=self._transport, limits=KEPT)
         return self._clients[url]
 
+    async def of_entity(self, entity: str, path: str = "", **params: str) -> httpx.Response:
+        """What Lattice says of an entity, in whichever namespace has it: the configured one, or another that this token can
+        read, since one Lattice can hold several projects (areed145/relay#452). 404 when none has."""
+        link = self.cfg.lattice
+        assert link.url is not None
+        http = self.client(link.url, link.token, link.timeout)
+
+        async def ask(space: str) -> httpx.Response:
+            return await http.get(f"/api/ns/{quote(space, safe='')}/entities/{quote(entity, safe='')}{path}", params=params)
+
+        r = await ask(self._spaces.get(entity, link.namespace))
+        if r.status_code != 404:
+            return r
+        there = await http.get("/api/")
+        if there.status_code != 200:
+            return r
+        for n in there.json().get("namespaces") or []:
+            if n["name"] != link.namespace and (other := await ask(n["name"])).status_code != 404:
+                self._spaces[entity] = n["name"]
+                return other
+        return r
+
     async def around(self, entities: list[str]) -> Around | None:
         """None when Lattice isn't configured or doesn't answer: then nothing is known about how things connect."""
         link = self.cfg.lattice
         if not link.url or not entities:
             return None
-        http = self.client(link.url, link.token, link.timeout)
         out = Around(own=set(entities))
         try:
             for e in entities:
                 for direction, into in (("upstream", out.upstream), ("downstream", out.downstream)):
-                    r = await http.get(f"/api/ns/{quote(link.namespace)}/entities/{quote(e)}/impact",
-                                       params={"direction": direction})
+                    r = await self.of_entity(e, "/impact", direction=direction)
                     if r.status_code == 404:  # Lattice doesn't know it, so it connects to nothing it knows of
                         continue
                     r.raise_for_status()
@@ -88,10 +109,7 @@ class Connections:
     async def look_back(self, near: Around, others: list[str]) -> None:
         """Whether ``others`` are among what Lattice left out of ``near``, asked from their side: a station feeds more wells than
         it lists, and a well hangs on few things. What it can say is ``told``."""
-        link = self.cfg.lattice
-        assert link.url is not None
-        http, few = self.client(link.url, link.token, link.timeout), asyncio.Semaphore(AT_ONCE)
-        at = f"/api/ns/{quote(link.namespace)}/entities/"
+        few = asyncio.Semaphore(AT_ONCE)
 
         async def one(e: str) -> None:
             try:
@@ -99,7 +117,7 @@ class Connections:
                     if way not in near.cut:
                         continue
                     async with few:
-                        r = await http.get(f"{at}{quote(e)}/impact", params={"direction": back})
+                        r = await self.of_entity(e, "/impact", direction=back)
                         if r.status_code == 404:
                             break
                         r.raise_for_status()
@@ -107,7 +125,7 @@ class Connections:
                         if near.own & {x["id"] for x in got["entities"]}:
                             into[e] = e  # known now, whether or not its name can be read
                             near.told.add(e)
-                            named = await http.get(f"{at}{quote(e)}")
+                            named = await self.of_entity(e)
                             into[e] = (named.json().get("name") if named.status_code == 200 else None) or e
                             break
                     if got.get("truncated"):

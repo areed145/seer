@@ -4,6 +4,12 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ## Unreleased
 
+### Fixed
+
+- Seer looks a thing up in whichever Lattice namespace has it, not only in `lattice.namespace` (areed145/relay#452). For a case at another
+  project's site it knew no names, and nothing about what the thing connects to. The configured one is still asked first, and the others
+  that Seer's token can read only when that one doesn't have it.
+
 ### Changed
 
 - Where a lesson came from is its `origin`, no longer its `source`, which on a message is who sent it (#43). A store is brought up to date
