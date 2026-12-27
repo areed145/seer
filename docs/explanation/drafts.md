@@ -17,6 +17,9 @@ The model is asked twice and is given no tools. Seer does the looking up, so:
 
 - **A draft names only what is there.** The model picks each reading from a list of the ones Sigint has. When none fits,
   the reading is missing, the draft isn't saved, and the person picks one in the form.
+- **A draft stays with its sensor.** It names the sensor itself, not the device and a role such as `temperature`, which can
+  go to another sensor when one is added or taken away. When Sigint can't watch the sensor by itself, the draft names the
+  device, and `left_out` says so.
 - **What the sentence doesn't say stays open.** A limit nobody named is `missing`, not filled in with a usual one. What
   Seer worded or chose itself is `guessed`, so the person knows what to look at. Who hears about it is always the person's
   to say, in Dispatch.

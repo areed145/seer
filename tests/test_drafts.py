@@ -43,6 +43,7 @@ class Pieces:
         self.by: list[str] = []
         self.taken: set[str] = set()
         self.refuses: int | None = None
+        self.sensors: list[dict[str, Any]] = []  # readings that are things of their own, and what else names them
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         path, q = req.url.path, req.url.params
@@ -50,7 +51,8 @@ class Pieces:
             rows = [e for e in (GARAGE, OUTSIDE) if q["q"].lower() in e["name"].lower()]
             return httpx.Response(200, json={"entities": [{"id": e["entity"], "name": e["name"]} for e in rows]})
         if path == "/ops/readings":
-            return httpx.Response(200, json=next(e for e in (GARAGE, OUTSIDE) if e["entity"] == q["entity"]))
+            found = next((e for e in (GARAGE, OUTSIDE, *self.sensors) if q["entity"] in (e["entity"], e.get("is"))), None)
+            return httpx.Response(200, json=found) if found else httpx.Response(404)
         if path == "/ops/modes":
             return httpx.Response(200, json=[{"site": "lake", "mode": "home", "modes": ["home", "away"]}])
         alarm_id = path.rsplit("/", 1)[1]
@@ -196,12 +198,36 @@ async def test_one_thing_that_cant_be_read_hides_no_other() -> None:
     svc, _ = seer(p, *says)
     svc.links = Connections(svc.cfg, httpx.MockTransport(ask))
     d = await svc.draft_alarm("cold")
-    assert d.alarm["entity"] == "lt-2" and d.left_out == "anything about 1 thing that Sigint couldn't read"
+    assert d.alarm["entity"] == "lt-2" and d.left_out.endswith("anything about 1 thing that Sigint couldn't read")
     broken.add("lt-2")
     svc, _ = seer(p, *says)
     svc.links = Connections(svc.cfg, httpx.MockTransport(ask))
     with pytest.raises(DraftError, match="Sigint can't be read"):
         await svc.draft_alarm("cold")
+
+
+FREEZER = {"entity": "lt-3", "namespace": "home", "tag_scheme": "tag", "name": "lake/Garage Freezer", "readings": [
+    {"role": "temperature", "tag": "lid", "unit": "°F", "now": 20.0, "low": 5.0, "high": 40.0, "steps": False},
+    {"role": "temperature_2", "tag": "coil", "unit": "°F", "now": -4.0, "low": -6.0, "high": 1.0, "steps": False}]}
+COIL = {"entity": "lt-32", "namespace": "home", "tag_scheme": "tag", "name": "lake/Garage Freezer Coil", "is": "tag=coil",
+        "readings": [{"role": "temperature", "tag": "coil", "unit": "°F", "now": -4.0, "low": -6.0, "high": 1.0, "steps": False}]}
+
+
+async def test_a_draft_stays_with_its_sensor_when_the_thing_has_two_of_a_kind(monkeypatch: Any) -> None:
+    """seer#24: which of the two is temperature_2 can change at any sync, so the draft names the sensor itself."""
+    monkeypatch.setitem(globals(), "GARAGE", FREEZER)
+    p = Pieces()
+    p.sensors = [COIL]
+    svc, model = seer(p, {"things": ["freezer", "outdoor"]}, BLANK | {
+        "conditions": [cond("r2", "above", 10, 30), cond("r3", "above", 80)], "summary": "Freezer warm"})
+    d = await svc.draft_alarm("the freezer's coil is over 10 for half an hour and it is over 80 outside")
+    assert '"temperature_2"' in model.asked[1][1]
+    one, two = d.alarm["conditions"]["all"]
+    assert d.alarm["entity"] == "lt-32" and (one["entity"], one["role"]) == ("lt-32", "temperature")
+    has = d.conditions[0]["reading"]
+    assert (has["entity"], has["name"], has["tag"], has["now"]) == ("lt-32", "lake/Garage Freezer Coil", "coil", -4.0)
+    assert (two["entity"], two["role"]) == ("lt-2", "temperature")  # Sigint can't watch that one by itself
+    assert d.left_out == "staying with the same sensor of lake/Outdoor when its sensors change"
 
 
 def test_durations() -> None:
