@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 import httpx
+import pytest
 
 from seer.bus import MemoryBus
 from seer.db import Database
@@ -27,14 +28,23 @@ class Fake:
 
     def __init__(self) -> None:
         self.in_alarm: set[str] = set()
+        self.began: dict[str, Any] = {}  # of the case about what is in alarm
+        self.more: list[dict[str, Any]] = []  # other open cases about it
+        self.dispatch_down = False
+        self.case: dict[str, Any] = {}
         self.lattice_down = False
         self.asked: list[str] = []
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         self.asked.append(str(req.url))
         if req.url.host == "dispatch":
+            if self.dispatch_down:
+                raise httpx.ConnectError("down")
+            if req.url.path == "/cases/case_2":
+                return httpx.Response(200, json=self.case)
             assert req.url.params["state"] == "open"
-            return httpx.Response(200, json=[{"id": "case_1"}] if req.url.params["entity"] in self.in_alarm else [])
+            alarms = [*self.more, {"id": "case_1", **self.began}]
+            return httpx.Response(200, json=alarms if req.url.params["entity"] in self.in_alarm else [])
         if self.lattice_down:
             raise httpx.ConnectError("down")
         eid = req.url.path.split("/")[5]
@@ -68,6 +78,51 @@ async def test_a_root_the_source_named_counts_as_in_alarm() -> None:
     fake = Fake()
     ans = await seer(fake).ask(QUESTION, entities=["well"], context={"root_entity": "station"})
     assert len(ans.lessons) == 1 and not any("dispatch" in a for a in fake.asked)
+
+
+@pytest.mark.parametrize(
+    ("well", "station", "applies"),
+    [
+        ("2026-12-26 17:49:00+00:00", "2026-12-26T21:05:00+00:00", False),  # its own fault, three hours before the trip
+        ("2026-12-26 21:20:00+00:00", "2026-12-26T21:05:00+00:00", True),
+        ("2026-12-26 21:00:00+00:00", "2026-12-26T21:05:00+00:00", True),  # the station's alarm waits longer before it goes off
+    ],
+)
+async def test_a_trip_is_not_the_cause_of_what_was_wrong_before_it(well: str, station: str, applies: bool) -> None:
+    fake = Fake()
+    fake.in_alarm = {"station"}
+    fake.began = {"opened": "2026-12-26T21:06:00+00:00", "data": {"started": station}}
+    fake.case = {"id": "case_2", "title": "Casing pressure is low", "entities": ["well"], "opened": "2026-12-26T21:30:00+00:00",
+                 "data": {"started": well}}
+    s = seer(fake)
+    assert [x.applies for x in await s.lessons_for("case_2")] == ([True] if applies else [])
+    ans = await s.ask(QUESTION, entities=["well"], context={"started": well})
+    assert ans.recalled[0]["applies"] is applies and (applies or "went into alarm after it" in ans.recalled[0]["why"])
+    ans = await s.ask(QUESTION, entities=["well"], case_id="case_2")  # as Conn and an agent ask: only the case's id
+    assert ans.recalled[0]["applies"] is applies
+    ans = await s.ask(QUESTION, entities=["well"], context={"started": well, "root_entity": "station"})
+    assert ans.recalled[0]["applies"] is True  # Sigint says that it is
+
+
+async def test_a_job_on_the_station_is_not_its_alarm() -> None:
+    fake = Fake()
+    fake.in_alarm = {"station"}
+    fake.more = [{"id": "case_0", "opened": "2026-12-20T08:00:00+00:00", "data": {}}]  # "Repaint the skid"
+    fake.began = {"data": {"started": "2026-12-26T21:05:00+00:00", "alert_id": "a-1"}}
+    ans = await seer(fake).ask(QUESTION, entities=["well"], context={"started": "2026-12-26T17:49:00+00:00"})
+    assert ans.recalled[0]["applies"] is False
+    trip = {"started": "2026-12-26T17:40:00+00:00", "_source": {"kind": "field.unit.tripped"}}  # an event that is no alert
+    fake.more.append({"id": "case_00", "data": trip})
+    ans = await seer(fake).ask(QUESTION, entities=["well"], context={"started": "2026-12-26T17:49:00+00:00"})
+    assert ans.recalled[0]["applies"] is True
+
+
+async def test_a_question_about_a_case_is_answered_while_dispatch_is_away() -> None:
+    fake = Fake()
+    fake.case = {}
+    fake.dispatch_down = True
+    ans = await seer(fake).ask(QUESTION, entities=["well"], case_id="case_2")
+    assert ans.recalled[0]["applies"] is False
 
 
 async def test_order_is_same_entity_then_connected_then_words() -> None:

@@ -1,9 +1,10 @@
 """Which lessons bear on a question, and why: by the entities they name and how those connect, then by words.
 
 A lesson about a compressor station fits a well it feeds while the station has an open alarm, and not on a day when
-the station is fine, however well the words match. Lattice says what is upstream and downstream of an entity (along the
-relations its ontology marks with ``impact``), and Dispatch says whether something upstream has an open case. Seer
-keeps neither. Without Lattice, or when it doesn't answer, lessons rank by the entity they name and by their words.
+the station is fine, however well the words match, nor when the well went wrong before the station did. Lattice says
+what is upstream and downstream of an entity (along the relations its ontology marks with ``impact``), and Dispatch says
+whether something upstream has an open case. Seer keeps neither. Without Lattice, or when it doesn't answer, lessons rank
+by the entity they name and by their words.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
@@ -24,6 +26,8 @@ from .settings import KEPT
 log = logging.getLogger("seer.recall")
 
 SOON = 1.5  # seconds to wait for Lattice when a person is waiting for a page
+LONG_AGO = datetime.min.replace(tzinfo=UTC)
+LATE = timedelta(minutes=15)  # how much later than what it causes an alarm can start, because each has a delay of its own
 
 
 @dataclass
@@ -71,18 +75,22 @@ class Connections:
             return None
         return out
 
-    async def in_alarm(self, entity: str) -> bool:
-        """Whether Dispatch has an open case about an entity, or one that holds an alert about it."""
+    async def in_alarm(self, entity: str) -> datetime | None:
+        """When the first open case in Dispatch that is about an entity, or holds an alert about it, began. None without one."""
         link = self.cfg.dispatch
         if not link.url:
-            return False
+            return None
         try:
-            r = await self.client(link.url, link.token, 10).get("/cases", params={"state": "open", "entity": entity, "limit": 1})
+            r = await self.client(link.url, link.token, 10).get(
+                "/cases", params={"state": "open", "entity": entity, "limit": 100})
             r.raise_for_status()
-            return bool(r.json())
+            cases = r.json()
+            # What an event opened, rather than a job someone wrote down last week.
+            alarms = [c for c in cases if {"alert_id", "_source"} & (c.get("data") or {}).keys()]
+            return min((began(c.get("data"), c.get("opened")) or LONG_AGO for c in alarms or cases), default=None)
         except (httpx.HTTPError, ValueError) as err:
             log.warning("Dispatch didn't say whether %s has an open case: %s", entity, err)
-            return False
+            return None
 
     async def close(self) -> None:
         for c in self._clients.values():
@@ -92,7 +100,7 @@ class Connections:
 
 async def recall(knowledge: Knowledge, links: Connections, question: str, entities: list[str], limit: int,
                  root: str | None = None, alarm: str | None = None, not_from: str | None = None,
-                 strict: bool = False) -> list[RecalledLesson]:
+                 strict: bool = False, since: datetime | None = None) -> list[RecalledLesson]:
     """Up to ``limit`` lessons, best first, each with why it was picked and whether it applies.
 
     In order: lessons that name one of ``entities``, first those from the same ``alarm`` (Sigint's record); those from that
@@ -100,7 +108,8 @@ async def recall(knowledge: Knowledge, links: Connections, question: str, entiti
     in particular whose words match. A lesson whose words match but that is about something else comes last, marked as one that
     may not apply. ``root`` is the entity an alert's cause is about, when the source already said so. ``not_from`` leaves out
     what a case itself taught. ``strict`` is for lessons shown to a person who didn't ask: only those that apply, and not for a
-    word or two that happen to match."""
+    word or two that happen to match. ``since`` is when this went wrong: something upstream that went into alarm later isn't
+    its cause, unless the source says so."""
     if limit < 1:
         return []
     own = set(entities)
@@ -110,7 +119,7 @@ async def recall(knowledge: Knowledge, links: Connections, question: str, entiti
         log.warning("Lattice took more than %s s to say what %s connects to", SOON, ", ".join(entities))
         near = None
     related = {**near.downstream, **near.upstream} if near else {}
-    alarms: dict[str, bool] = {root: True} if root else {}
+    alarms: dict[str, datetime | None] = {root: LONG_AGO} if root else {}
     asked = set(words(question))
 
     async def judge(x: Lesson) -> tuple[int, bool, str]:
@@ -130,8 +139,11 @@ async def recall(knowledge: Knowledge, links: Connections, question: str, entiti
         for e in up:
             if e not in alarms:
                 alarms[e] = await links.in_alarm(e)
-            if alarms[e]:
+            at = alarms[e]
+            if at and (since is None or at <= since + LATE):
                 return 2, True, f"it is about {near.upstream[e]}, which is upstream of this and in alarm"
+        if later := next((e for e in up if alarms[e]), None):
+            return 0, False, f"it is about {near.upstream[later]}, which is upstream of this but went into alarm after it"
         if up:
             return 0, False, f"it is about {near.upstream[up[0]]}, which is upstream of this but has no open alarm"
         if down := next((e for e in near.downstream if e in about), None):
@@ -153,6 +165,17 @@ def context_root(context: dict[str, Any]) -> str | None:
     """The entity an alert's cause is about, from a case's data (Sigint's ``root_entity``)."""
     v = context.get("root_entity")
     return v if isinstance(v, str) and v else None
+
+
+def began(context: dict[str, Any] | None, opened: Any = None) -> datetime | None:
+    """When what a case is about went wrong: when its alert says so (Sigint's ``started``), else when the case opened."""
+    for v in ((context or {}).get("started"), opened):
+        try:
+            at = datetime.fromisoformat(str(v))
+        except ValueError:
+            continue
+        return at if at.tzinfo else at.replace(tzinfo=UTC)
+    return None
 
 
 def context_alarm(context: dict[str, Any]) -> str | None:

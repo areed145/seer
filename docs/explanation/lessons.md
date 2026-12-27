@@ -33,7 +33,8 @@ on the case, so nobody has to ask, and a [look into the case](investigations.md)
 order:
 
 1. Lessons about the same entity, first those from the same alarm.
-2. Lessons from the same alarm about something else, about something upstream that is in alarm, or about something this affects.
+2. Lessons from the same alarm about something else, about something upstream that was in alarm by the time this began, or about
+   something this affects.
 3. Lessons about nothing in particular that share at least half of their title's words with the case, and at least two.
 
 What the case itself taught is left out. When Lattice is away or takes more than 1.5 seconds, how things connect isn't known, and only
