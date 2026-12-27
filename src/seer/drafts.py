@@ -40,7 +40,8 @@ FILL = """You fill in the form for an alarm from a person's description. A perso
 - Pick each condition's reading from the list by its key. Use null when none of them is what the person means: never settle for
   one that is merely close.
 - kind: below or above a limit; on (on or open too long) and off (off or shut too long) only for a reading that is on or off,
-  where on, open, wet or moving is 1; silent when the reading stops coming; falling or rising when it is heading for a limit.
+  where on, open, wet or moving is 1. When the reading has "on_is" and "off_is", go by those: a lock can be on when it is locked.
+  silent when the reading stops coming; falling or rising when it is heading for a limit.
 - limit is in the reading's own unit; convert what the person said. Give null when they named no number, whatever seems usual.
 - minutes: how long it has to last, or for falling and rising how far ahead to look. null when they didn't say.
 - Several conditions only when the person joins them. An "unless" is a condition with not set to true. The first condition is what
@@ -193,6 +194,17 @@ def alarm_of(got: dict[str, Any], rows: list[dict[str, Any]], modes: list[str]) 
     return alarm, [*dict.fromkeys(missing), "who"]  # Dispatch says who hears, and that is a person's to say
 
 
+def states_of(reading: dict[str, Any]) -> dict[str, str]:
+    """What on and off are for a lock, which nobody could tell from its role. Home Assistant has a lock (``lock.front``) as 1 when
+    it is locked, and a sensor of the class ``lock`` (``binary_sensor.front``) as 1 when it is unlocked."""
+    kind = str(reading.get("tag") or "").rpartition("/")[2].partition(".")[0]
+    if kind == "lock":
+        return {"on_is": "locked", "off_is": "unlocked"}
+    if reading.get("role") == "lock" and kind == "binary_sensor":
+        return {"on_is": "unlocked", "off_is": "locked"}
+    return {}
+
+
 class Drafter:
     """Drafts alarms, reading Lattice and Sigint through the service's own links."""
 
@@ -213,8 +225,8 @@ class Drafter:
         (found, unread), modes = await asyncio.gather(self._readings(names), self._modes())
         keyed = {f"r{i}": r for i, r in enumerate(found, 1)}
         seen = ("role", "unit", "steps", "now", "low", "high")
-        lines = [json.dumps({"key": k, "thing": r["name"]} | {x: r[x] for x in seen if r.get(x) is not None}, ensure_ascii=False)
-                 for k, r in keyed.items()]
+        lines = [json.dumps({"key": k, "thing": r["name"]} | {x: r[x] for x in seen if r.get(x) is not None} | states_of(r),
+                            ensure_ascii=False) for k, r in keyed.items()]
         ask = "\n\n".join(["Readings, with what each is now and was in the last day (steps: it is only ever on or off):\n"
                            + ("\n".join(lines) or "none were found"),
                            f"Modes: {', '.join(modes) or 'none'}", f"Description: {said}"])

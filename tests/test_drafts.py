@@ -258,3 +258,16 @@ async def test_the_anthropic_provider_fills_a_form() -> None:
                                        ("[]", "end_turn")):
         with pytest.raises(CannotFill):
             await m.fill("task", "text", {})
+
+
+@pytest.mark.parametrize("tag, says", [
+    ("lake/lock.front_door", '"on_is": "locked", "off_is": "unlocked"'),
+    ("lake/binary_sensor.front_door_lock", '"on_is": "unlocked", "off_is": "locked"'),
+    ("lake/sensor.odd", None),  # nobody can say which way round it is
+])  # fmt: skip
+async def test_the_model_is_told_which_way_round_a_lock_reads(tag: str, says: str | None, monkeypatch: Any) -> None:
+    monkeypatch.setitem(GARAGE, "readings", [{"role": "lock", "tag": tag, "unit": None, "now": 1.0, "steps": True}])
+    svc, model = seer(Pieces(), {"things": ["garage door"]}, BLANK | {"conditions": [cond("r1", "off")], "summary": "Unlocked"})
+    await svc.draft_alarm("Tell me if the garage door is left unlocked")
+    _, text, _ = model.asked[1]
+    assert says in text if says else "on_is" not in text
