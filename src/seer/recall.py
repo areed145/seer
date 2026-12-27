@@ -19,6 +19,7 @@ import httpx
 from .config import Config
 from .knowledge import Knowledge, words
 from .models import Lesson, RecalledLesson
+from .settings import KEPT
 
 log = logging.getLogger("seer.recall")
 
@@ -45,7 +46,7 @@ class Connections:
         if url not in self._clients:
             headers = {"Authorization": f"Bearer {token}"} if token else {}
             self._clients[url] = httpx.AsyncClient(base_url=url.rstrip("/"), headers=headers, timeout=timeout,
-                                                   transport=self._transport)
+                                                   transport=self._transport, limits=KEPT)
         return self._clients[url]
 
     async def around(self, entities: list[str]) -> Around | None:

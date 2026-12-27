@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
-from .settings import parse_duration
+from .settings import KEPT, parse_duration
 
 if TYPE_CHECKING:
     from .service import SeerService
@@ -29,7 +29,7 @@ class DispatchWorker:
         self.svc = svc
         self.me = f"agent:{link.agent}"
         headers = {"Authorization": f"Bearer {link.token}"} if link.token else {}
-        self.http = httpx.AsyncClient(base_url=link.url, headers=headers, timeout=30, transport=transport)
+        self.http = httpx.AsyncClient(base_url=link.url, headers=headers, timeout=30, transport=transport, limits=KEPT)
         self.every = parse_duration(link.poll).total_seconds()
 
     async def once(self) -> list[str]:
