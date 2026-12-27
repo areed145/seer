@@ -24,6 +24,8 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Fixed
 
+- A lesson about something past the 500 things that Lattice lists for a case is found, and marked as connected (#56). It counted as about
+  something else. A look into a case no longer says that Lattice doesn't connect a command's target when Lattice listed only a part.
 - A drafted alarm stays with its sensor (#24). It named a device and a role, and with two temperatures on one device the role could go to the
   other one. It now names the sensor itself, as Conn's form does.
 - When Seer refuses its config, the error names the setting and no longer repeats its value, which can be a token (#54).

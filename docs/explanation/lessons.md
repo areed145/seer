@@ -40,4 +40,7 @@ order:
 What the case itself taught is left out. When Lattice is away or takes more than 1.5 seconds, how things connect isn't known, and only
 lessons from the same alarm, about the same entity or about nothing in particular are shown.
 
+Lattice lists at most 500 things that something affects. When there are more, Seer asks it about each other thing that a recent lesson
+names, up to 40 of them, whether it hangs on this. What it can't find out in time counts as not known, not as unconnected.
+
 Planned: embeddings as a retrieval plug-in, and lessons proposed from every closed case for a person to accept.
