@@ -24,6 +24,7 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Fixed
 
+- The MCP tool `add_lesson` takes `source`, the old name of `origin`, as the HTTP API does (#46).
 - A lesson about something upstream isn't shown on a case that went wrong before it did (#49): a well with a stuck valve of its own was told
   to merge into a compressor trip that came three hours later.
 - A tool call to another piece's MCP server no longer goes out on a connection that the piece is about to close: an idle one is let
