@@ -18,6 +18,8 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Fixed
 
+- Seer no longer loses a request to Lattice or Dispatch now and then (#38). It lets an idle connection go before the
+  other piece does, so a request can't go out just as that one hangs up.
 - Seer won't start with a secret such as `"p-${NAME}"` or `"${NAME:-}"` (areed145/relay#231). A variable has to be the whole
   value: with anything around it, the text in the file was taken as the secret. `nats.password` and `nats.token` read
   the environment too (areed145/relay#227), and one whose variable isn't set is an error.
