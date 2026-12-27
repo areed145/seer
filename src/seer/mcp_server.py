@@ -62,9 +62,9 @@ def build_server(svc: SeerService) -> Any:
 
     @mcp.tool
     def add_lesson(title: str, body: str, tags: list[str] | None = None, entities: list[str] | None = None,
-                   source: str | None = None) -> dict[str, Any]:
-        """Remember something learned. source is where it came from, such as a Dispatch case id."""
-        return svc.add_lesson(title, body, tags=tags, entities=entities, source=source, actor="mcp").model_dump(mode="json")
+                   origin: str | None = None) -> dict[str, Any]:
+        """Remember something learned. origin is where it came from, such as a Dispatch case id."""
+        return svc.add_lesson(title, body, tags=tags, entities=entities, origin=origin, actor="mcp").model_dump(mode="json")
 
     @mcp.tool
     def get_lesson(lesson_id: str) -> dict[str, Any]:

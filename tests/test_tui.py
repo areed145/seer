@@ -155,7 +155,7 @@ async def test_an_answer_is_kept_as_a_lesson(make: Make, asked: SeerService) -> 
         await settle(app, p)
     new = asked.knowledge.all()[0]
     assert new.title.startswith("Why does boiler") and new.body == "The make-up valve.\n\nCheck it first."
-    assert (new.entities, new.source) == (["ent_BOILER"], "case_7")
+    assert (new.entities, new.origin) == (["ent_BOILER"], "case_7")
 
 
 async def test_a_lesson_is_added_edited_and_forgotten(make: Make, asked: SeerService) -> None:

@@ -1,7 +1,7 @@
 # Lessons
 
 A lesson is something learned that should change what happens next time: a cause, a fix, what to check first. It
-has a `title`, a `body`, `tags`, the Lattice `entities` it is about, and a `source` (such as the Dispatch case it
+has a `title`, a `body`, `tags`, the Lattice `entities` it is about, and an `origin` (such as the Dispatch case it
 came from).
 
 ```bash

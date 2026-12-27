@@ -70,7 +70,7 @@ async def test_a_retrospective_becomes_a_lesson_once(svc: SeerService, dispatch:
     [first] = await learner.once()
     x = svc.knowledge.get(first)
     assert x.title == "Kitchen is 51 °F" and x.body == "Check the garage breaker first\n\nWhy it happened: It tripped"
-    assert (x.tags, x.entities, x.source) == (["kitchen-cold"], ["ent_KITCHEN"], "case_1")
+    assert (x.tags, x.entities, x.origin) == (["kitchen-cold"], ["ent_KITCHEN"], "case_1")
     assert await learner.once() == [] and await Learner(svc).once() == []
     await svc.outbox.flush()
     assert isinstance(svc.bus, MemoryBus)
