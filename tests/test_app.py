@@ -28,3 +28,14 @@ def test_api_round_trip() -> None:
         assert c.get(f"/answers/{ans['id']}", headers=H).json()["question"].startswith("why")
         assert c.delete(f"/lessons/{lid}", headers=H).status_code == 204
         assert c.get(f"/lessons/{lid}", headers=H).status_code == 404
+
+
+async def test_an_agent_may_still_send_a_lessons_origin_as_source() -> None:
+    from fastmcp import Client
+
+    from seer.mcp_server import build_server
+
+    async with Client(build_server(SeerService(config(), Database("memory"), MemoryBus()))) as c:
+        for name in ("origin", "source"):
+            got = (await c.call_tool("add_lesson", {"title": "Sump pump", "body": "Sticks.", name: "case_1"})).structured_content
+            assert got and got["origin"] == "case_1"
