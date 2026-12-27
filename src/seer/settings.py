@@ -61,7 +61,7 @@ Secret = Annotated[str | None, AfterValidator(env)]
 
 
 class Model(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)  # a value in an error can be a secret
 
 
 class NatsConfig(Model):

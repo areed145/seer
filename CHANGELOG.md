@@ -24,6 +24,7 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Fixed
 
+- When Seer refuses its config, the error names the setting and no longer repeats its value, which can be a token (#54).
 - Seer doesn't start when the config file it was given isn't there (areed145/relay#422). It ran on its defaults, without the token the
   file asks for. The image names `/etc/seer/seer.yaml`: to run it without a file, set `SEER_CONFIG` to nothing.
 - The MCP tool `add_lesson` takes `source`, the old name of `origin`, as the HTTP API does (#46).
