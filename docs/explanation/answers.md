@@ -16,10 +16,10 @@ Seer picks lessons by the entities they name before their words, in this order:
 A lesson about a compressor station is right for a well the station feeds while the station is in alarm, and wrong on
 a day when only the well is. Lattice says what connects to what, along the relations its ontology marks with
 [`impact`](https://areed145.github.io/lattice/explanation/ontology/#impact), and Dispatch says whether something
-upstream has an open case. When one of its cases came from an alert, only
-those count, not a job someone wrote down about it. One that went into alarm more than 15 minutes after the well did isn't the well's cause, so its lesson
-doesn't apply, unless Sigint says that it is. Set [`lattice.url`](../reference/configuration.md) to turn this on. Without it, or while Lattice doesn't
-answer, only the first and third steps apply.
+upstream has an open case. When one of its cases came from an event, such as an alert, only those count, not a job
+someone wrote down about it. One that went into alarm more than 15 minutes after the well did isn't the well's cause,
+so its lesson doesn't apply, unless Sigint says that it is. Set [`lattice.url`](../reference/configuration.md) to turn
+this on. Without it, or while Lattice doesn't answer, only the first and third steps apply.
 
 The answer keeps every lesson that was considered in `recalled`: its id, title, `why` it was picked, and whether it
 `applies`. `lessons` lists the ones the answer cites.

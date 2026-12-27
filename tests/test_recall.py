@@ -111,6 +111,10 @@ async def test_a_job_on_the_station_is_not_its_alarm() -> None:
     fake.began = {"data": {"started": "2026-12-26T21:05:00+00:00", "alert_id": "a-1"}}
     ans = await seer(fake).ask(QUESTION, entities=["well"], context={"started": "2026-12-26T17:49:00+00:00"})
     assert ans.recalled[0]["applies"] is False
+    trip = {"started": "2026-12-26T17:40:00+00:00", "_source": {"kind": "field.unit.tripped"}}  # an event that is no alert
+    fake.more.append({"id": "case_00", "data": trip})
+    ans = await seer(fake).ask(QUESTION, entities=["well"], context={"started": "2026-12-26T17:49:00+00:00"})
+    assert ans.recalled[0]["applies"] is True
 
 
 async def test_a_question_about_a_case_is_answered_while_dispatch_is_away() -> None:
