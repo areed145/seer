@@ -24,6 +24,7 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Fixed
 
+- The automatic review of a pull request waits for the agents it starts, and no longer ends with nothing reviewed (areed145/relay#427).
 - A lesson about something past the 500 things that Lattice lists for a case is found, and marked as connected (#56). It counted as about
   something else. A look into a case no longer says that Lattice doesn't connect a command's target when Lattice listed only a part.
 - A drafted alarm stays with its sensor (#24). It named a device and a role, and with two temperatures on one device the role could go to the
