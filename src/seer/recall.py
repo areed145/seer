@@ -26,16 +26,22 @@ from .settings import KEPT
 log = logging.getLogger("seer.recall")
 
 SOON = 1.5  # seconds to wait for Lattice when a person is waiting for a page
+MOST = 40  # things that lessons name, asked about one by one when Lattice doesn't list all that a question's connect to
+AT_ONCE = 8  # questions to Lattice
 LONG_AGO = datetime.min.replace(tzinfo=UTC)
 LATE = timedelta(minutes=15)  # how much later than what it causes an alarm can start, because each has a delay of its own
 
 
 @dataclass
 class Around:
-    """What a question's entities connect to: ``{id: name}`` each way, nearest first."""
+    """What a question's entities connect to: ``{id: name}`` each way, nearest first. Lattice lists so many and no more: ``cut``
+    has the ways in which there are others, and ``told`` what is known to be among them or not."""
 
     upstream: dict[str, str] = field(default_factory=dict)
     downstream: dict[str, str] = field(default_factory=dict)
+    own: set[str] = field(default_factory=set)
+    cut: set[str] = field(default_factory=set)
+    told: set[str] = field(default_factory=set)
 
 
 class Connections:
@@ -59,7 +65,7 @@ class Connections:
         if not link.url or not entities:
             return None
         http = self.client(link.url, link.token, link.timeout)
-        out = Around()
+        out = Around(own=set(entities))
         try:
             for e in entities:
                 for direction, into in (("upstream", out.upstream), ("downstream", out.downstream)):
@@ -68,12 +74,49 @@ class Connections:
                     if r.status_code == 404:  # Lattice doesn't know it, so it connects to nothing it knows of
                         continue
                     r.raise_for_status()
-                    into.update({x["id"]: x.get("name") or x["id"] for x in r.json()["entities"]
+                    got = r.json()
+                    out.own.add(got.get("root") or e)  # what it is now, when it was merged into another
+                    if got.get("truncated"):
+                        out.cut.add(direction)
+                    into.update({x["id"]: x.get("name") or x["id"] for x in got["entities"]
                                  if x["id"] not in entities and x["id"] not in into})
         except (httpx.HTTPError, KeyError, ValueError) as err:
             log.warning("Lattice didn't say what %s connects to: %s", ", ".join(entities), err)
             return None
         return out
+
+    async def look_back(self, near: Around, others: list[str]) -> None:
+        """Whether ``others`` are among what Lattice left out of ``near``, asked from their side: a station feeds more wells than
+        it lists, and a well hangs on few things. What it can say is ``told``."""
+        link = self.cfg.lattice
+        assert link.url is not None
+        http, few = self.client(link.url, link.token, link.timeout), asyncio.Semaphore(AT_ONCE)
+        at = f"/api/ns/{quote(link.namespace)}/entities/"
+
+        async def one(e: str) -> None:
+            try:
+                for way, back, into in (("downstream", "upstream", near.downstream), ("upstream", "downstream", near.upstream)):
+                    if way not in near.cut:
+                        continue
+                    async with few:
+                        r = await http.get(f"{at}{quote(e)}/impact", params={"direction": back})
+                        if r.status_code == 404:
+                            break
+                        r.raise_for_status()
+                        got = r.json()
+                        if near.own & {x["id"] for x in got["entities"]}:
+                            into[e] = e  # known now, whether or not its name can be read
+                            near.told.add(e)
+                            named = await http.get(f"{at}{quote(e)}")
+                            into[e] = (named.json().get("name") if named.status_code == 200 else None) or e
+                            break
+                    if got.get("truncated"):
+                        return
+                near.told.add(e)
+            except (httpx.HTTPError, KeyError, ValueError) as err:
+                log.warning("Lattice didn't say what %s connects to: %s", e, err)
+
+        await asyncio.gather(*map(one, others[:MOST]))
 
     async def in_alarm(self, entity: str) -> datetime | None:
         """When the first open case in Dispatch that is about an entity, or holds an alert about it, began. None without one."""
@@ -113,14 +156,28 @@ async def recall(knowledge: Knowledge, links: Connections, question: str, entiti
     if limit < 1:
         return []
     own = set(entities)
+    loop = asyncio.get_running_loop()
+    by = loop.time() + SOON
     try:
         near = await asyncio.wait_for(links.around(entities), SOON if strict else None)
     except TimeoutError:
         log.warning("Lattice took more than %s s to say what %s connects to", SOON, ", ".join(entities))
         near = None
+    if near:
+        own |= near.own
+    if near and near.cut:  # there is more than Lattice lists, so ask about what lessons name
+        listed = {*own, *near.upstream, *near.downstream}
+        try:
+            others = dict.fromkeys(e for x in knowledge.all() for e in x.entities if e not in listed)
+            await asyncio.wait_for(links.look_back(near, list(others)), by - loop.time() if strict else None)
+        except TimeoutError:
+            log.warning("Lattice took more than %s s to say what else %s connects to", SOON, ", ".join(entities))
     related = {**near.downstream, **near.upstream} if near else {}
     alarms: dict[str, datetime | None] = {root: LONG_AGO} if root else {}
     asked = set(words(question))
+
+    def unknown(about: set[str]) -> bool:
+        return near is None or bool(near.cut and about - near.told) and not about & related.keys()
 
     async def judge(x: Lesson) -> tuple[int, bool, str]:
         about = set(x.entities)
@@ -129,9 +186,9 @@ async def recall(knowledge: Knowledge, links: Connections, question: str, entiti
             return (4, True, "it is from the same alarm") if same else (3, True, "it is about the same entity")
         if same:
             return 2, True, "it is from the same alarm, about something else"
-        if about and near is None and strict:
+        if about and strict and unknown(about):
             return 0, False, "it is about something else, and Lattice didn't say whether that is connected"
-        if not about or near is None:
+        if not about or near is None or unknown(about):
             title = set(words(x.title))
             alike = not strict or len(title & asked) >= max(2, len(title) / 2)
             return 1, alike, "its words match"
