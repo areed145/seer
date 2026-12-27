@@ -6,6 +6,9 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Changed
 
+- Where a lesson came from is its `origin`, no longer its `source`, which on a message is who sent it (#43). A store is brought up to date
+  when Seer starts. Callers may still send `source`, and lessons and `agents.lesson.added` have both for now. That kind has a version 2:
+  register `examples/kinds/agents.yaml` at the hub before Seer sends it.
 - The review check on a pull request fails when nothing was reviewed, and the drills job runs every drill in Relay's `drill/`
   (areed145/relay#406).
 - The files every piece's terminal console shares are Relay's latest: a console can open with a person's own sign-in

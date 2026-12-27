@@ -14,7 +14,7 @@ from typing import Annotated, Any
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
 
 from . import __version__
 from .config import Config
@@ -51,12 +51,16 @@ class InvestigateIn(BaseModel):
     asked_by: str = "api"
 
 
+# A lesson's origin was called source, which callers may still send.
+ORIGIN = Field(None, validation_alias=AliasChoices("origin", "source"), description="Where it came from, such as a case's id")
+
+
 class LessonIn(BaseModel):
     title: str
     body: str
     tags: list[str] = Field(default_factory=list)
     entities: list[str] = Field(default_factory=list)
-    source: str | None = None
+    origin: str | None = ORIGIN
 
 
 class LessonPatch(BaseModel):
@@ -64,7 +68,7 @@ class LessonPatch(BaseModel):
     body: str | None = None
     tags: list[str] | None = None
     entities: list[str] | None = None
-    source: str | None = None
+    origin: str | None = ORIGIN
 
 
 def build_service(cfg: Config) -> SeerService:
@@ -212,7 +216,7 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
     @app.post("/lessons", dependencies=g, status_code=201)
     async def add(body: LessonIn) -> dict[str, Any]:
         return svc.add_lesson(body.title, body.body, tags=body.tags, entities=body.entities,
-                              source=body.source).model_dump(mode="json")
+                              origin=body.origin).model_dump(mode="json")
 
     @app.get("/lessons/{lesson_id}", dependencies=g)
     async def lesson(lesson_id: str) -> dict[str, Any]:

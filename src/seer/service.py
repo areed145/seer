@@ -99,11 +99,11 @@ class SeerService:
 
     # -- lessons ---------------------------------------------------------------------------------------------
     def add_lesson(self, title: str, body: str, *, tags: list[str] | None = None, entities: list[str] | None = None,
-                   source: str | None = None, actor: str = "api") -> Lesson:
+                   origin: str | None = None, actor: str = "api") -> Lesson:
         with self.db.transaction():
-            lesson = self.knowledge.add(title, body, tags=tags, entities=entities, source=source)
-            self.outbox.record("lesson.added", lesson.id, {"lesson_id": lesson.id, "title": title, "tags": lesson.tags,
-                                                           "source": source}, entities=lesson.entities, actor=actor)
+            lesson = self.knowledge.add(title, body, tags=tags, entities=entities, origin=origin)
+            said = {"lesson_id": lesson.id, "title": title, "tags": lesson.tags, "origin": origin, "source": origin}
+            self.outbox.record("lesson.added", lesson.id, said, entities=lesson.entities, actor=actor)
         return lesson
 
     def update_lesson(self, lesson_id: str, actor: str = "api", **fields: Any) -> Lesson:

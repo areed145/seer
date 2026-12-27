@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS seer_lessons (
   body     TEXT NOT NULL,
   tags     TEXT NOT NULL,
   entities TEXT NOT NULL,
-  source   TEXT,
+  origin   TEXT,
   created  TEXT NOT NULL,
   updated  TEXT NOT NULL
 )
@@ -37,22 +37,34 @@ def words(text: str) -> list[str]:
 
 def _lesson(r: dict[str, Any]) -> Lesson:
     return Lesson(id=r["id"], title=r["title"], body=r["body"], tags=loads(r["tags"]), entities=loads(r["entities"]),
-                  source=r["source"], created=parse_time(r["created"]) or now(), updated=parse_time(r["updated"]) or now())
+                  origin=r["origin"], created=parse_time(r["created"]) or now(), updated=parse_time(r["updated"]) or now())
 
 
 class Knowledge:
     def __init__(self, db: Database) -> None:
         self.db = db
         db.script(DDL)
+        self._name_origin()
+
+    def _name_origin(self) -> None:
+        """Bring a store from when ``origin`` was called ``source`` up to date. The old column stays, for an older Seer."""
+        have = "SELECT * FROM seer_lessons LIMIT 0"
+        with self.db.transaction() as cur:
+            cur.execute(have)
+            columns = {d[0] for d in cur.description}
+            if "origin" not in columns:
+                cur.execute("ALTER TABLE seer_lessons ADD COLUMN origin TEXT")
+            if "source" in columns:  # also one that an older Seer added since
+                cur.execute("UPDATE seer_lessons SET origin = source WHERE origin IS NULL AND source IS NOT NULL")
 
     def add(self, title: str, body: str, *, tags: list[str] | None = None, entities: list[str] | None = None,
-            source: str | None = None) -> Lesson:
+            origin: str | None = None) -> Lesson:
         t = now()
         lesson = Lesson(id=f"lsn_{new_id()}", title=title, body=body, tags=list(tags or []),
-                        entities=list(entities or []), source=source, created=t, updated=t)
-        self.db.execute("INSERT INTO seer_lessons (id, title, body, tags, entities, source, created, updated) "
+                        entities=list(entities or []), origin=origin, created=t, updated=t)
+        self.db.execute("INSERT INTO seer_lessons (id, title, body, tags, entities, origin, created, updated) "
                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                        (lesson.id, title, body, dumps(lesson.tags), dumps(lesson.entities), source, iso(t), iso(t)))
+                        (lesson.id, title, body, dumps(lesson.tags), dumps(lesson.entities), origin, iso(t), iso(t)))
         return lesson
 
     def get(self, lesson_id: str) -> Lesson:
@@ -65,8 +77,8 @@ class Knowledge:
         lesson = self.get(lesson_id)
         data = lesson.model_dump() | {k: v for k, v in fields.items() if v is not None} | {"updated": now()}
         new = Lesson.model_validate(data)
-        self.db.execute("UPDATE seer_lessons SET title = ?, body = ?, tags = ?, entities = ?, source = ?, updated = ? "
-                        "WHERE id = ?", (new.title, new.body, dumps(new.tags), dumps(new.entities), new.source,
+        self.db.execute("UPDATE seer_lessons SET title = ?, body = ?, tags = ?, entities = ?, origin = ?, updated = ? "
+                        "WHERE id = ?", (new.title, new.body, dumps(new.tags), dumps(new.entities), new.origin,
                                          iso(new.updated), lesson_id))
         return new
 

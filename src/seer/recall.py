@@ -140,7 +140,7 @@ async def recall(knowledge: Knowledge, links: Connections, question: str, entiti
 
     ranked = []
     for score, x in knowledge.candidates(question, [*own, *related], alarm):
-        if not_from and x.source == not_from:
+        if not_from and x.origin == not_from:
             continue
         tier, applies, why = await judge(x)
         if applies if strict else tier or score:  # one that may not apply is only worth a mention when its words match

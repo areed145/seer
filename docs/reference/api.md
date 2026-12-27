@@ -17,7 +17,7 @@
 | `GET /investigations/{id}` | One investigation |
 | `GET /cases/{id}/lessons?limit=` | What earlier cases taught that bears on [a case in Dispatch](../explanation/lessons.md#shown-on-the-next-case-like-it), best first, each with `why` it was picked. 404 when Dispatch has no such case, 422 without `dispatch.url`, 502 when Dispatch doesn't answer |
 | `GET /lessons?q=&entity=&limit=` | All lessons, or the ones that match |
-| `POST /lessons` | `title`, `body`, `tags`, `entities`, `source` |
+| `POST /lessons` | `title`, `body`, `tags`, `entities`, `origin` (called `source` before, which is still taken, and still sent beside it) |
 | `GET /lessons/{id}` | One lesson |
 | `PATCH /lessons/{id}` | Change any field |
 | `DELETE /lessons/{id}` | Forget it |

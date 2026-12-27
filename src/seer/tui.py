@@ -112,7 +112,7 @@ LISTS: dict[str, List] = {
     "lessons": List(
         "Lessons",
         "/lessons",
-        ("updated", "title", "tags", "entities", "source"),
+        ("updated", "title", "tags", "entities", "origin"),
         ("updated", "title"),
         "no lessons yet: press n",
         500,
@@ -555,7 +555,7 @@ class SeerConsole(Switching[None]):
                 "title": row["question"],
                 "body": row["text"],
                 "entities": row["entities"],
-                "source": row["case_id"] or row["id"],
+                "origin": row["case_id"] or row["id"],
             }
             self._ask_lesson("Keep this answer as a lesson?", "Say what was learned, so that it helps next time.", said)
 
@@ -569,13 +569,13 @@ class SeerConsole(Switching[None]):
     def _ask_lesson(self, question: str, about: str, row: Row, lesson_id: str | None = None) -> None:
         """Ask for a lesson's fields, starting from what ``row`` has, and send those that are new or changed."""
         was = {"title": str(row.get("title") or ""), "body": str(row.get("body") or ""), "tags": ", ".join(row.get("tags") or []),
-               "entities": ", ".join(row.get("entities") or []), "source": str(row.get("source") or "")}  # fmt: skip
+               "entities": ", ".join(row.get("entities") or []), "origin": str(row.get("origin") or "")}  # fmt: skip
         fields = [
             Field("title", "in a few words", True, was["title"]),
             Field("body", "", True, was["body"], long=True),
             Field("tags", "with commas between them", value=was["tags"]),
             Field("entities", "Lattice ids it is about, with commas", value=was["entities"]),
-            Field("source", "where it comes from, such as a case's id", value=was["source"]),
+            Field("origin", "where it comes from, such as a case's id", value=was["origin"]),
         ]
 
         def answered(got: dict[str, str] | None) -> None:

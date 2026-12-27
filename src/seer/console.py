@@ -254,7 +254,7 @@ def answer_view(a: Row) -> RenderableType:
 
 
 def lesson_view(x: Row) -> RenderableType:
-    about = [(k, cell(k, x.get(k))) for k in ("tags", "entities", "source", "created", "updated", "id") if x.get(k)]
+    about = [(k, cell(k, x.get(k))) for k in ("tags", "entities", "origin", "created", "updated", "id") if x.get(k)]
     return Group(Text(str(x["title"]), style=f"bold {INK}"), Text(""), prose(str(x["body"])), Text(""), grid(*about))
 
 

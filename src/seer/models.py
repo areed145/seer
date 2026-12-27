@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 
 class Lesson(BaseModel):
@@ -16,9 +16,14 @@ class Lesson(BaseModel):
     body: str
     tags: list[str] = Field(default_factory=list)
     entities: list[str] = Field(default_factory=list, description="Lattice ids the lesson is about")
-    source: str | None = Field(None, description="Where it came from, such as a Dispatch case id")
+    origin: str | None = Field(None, description="Where it came from, such as a Dispatch case id")
     created: datetime
     updated: datetime
+
+    @computed_field(description="What origin was called, until nothing reads it")  # type: ignore[prop-decorator]
+    @property
+    def source(self) -> str | None:
+        return self.origin
 
 
 class RecalledLesson(Lesson):

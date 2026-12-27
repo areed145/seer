@@ -42,7 +42,7 @@ def lesson_of(r: dict[str, Any]) -> dict[str, Any]:
     if r.get("why"):
         body += f"\n\nWhy it happened: {r['why']}"
     return {"title": str(r["title"]), "body": body, "tags": [r["alarm"]] if r.get("alarm") else [],
-            "entities": list(r.get("entities") or []), "source": str(r["case_id"])}  # fmt: skip
+            "entities": list(r.get("entities") or []), "origin": str(r["case_id"])}  # fmt: skip
 
 
 class Learner:
