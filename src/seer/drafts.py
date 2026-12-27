@@ -314,7 +314,8 @@ class Drafter:
                     g = None
             one = next((x for x in (g or {}).get("readings") or [] if x.get("tag") == r["tag"]), None)
             if g is None or one is None:
-                return f"staying with the same sensor of {r['name']} when its sensors change"
+                name = str(r["name"]).rpartition("/")[2]
+                return f"which sensor of {name} it watches for good, so look at it again when one is added or taken away"
             c["reading"] = r | {"role": one["role"]} | {k: g.get(k) for k in ("entity", "name", *WHERE)}
             return None
 

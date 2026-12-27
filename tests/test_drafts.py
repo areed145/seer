@@ -227,7 +227,8 @@ async def test_a_draft_stays_with_its_sensor_when_the_thing_has_two_of_a_kind(mo
     has = d.conditions[0]["reading"]
     assert (has["entity"], has["name"], has["tag"], has["now"]) == ("lt-32", "lake/Garage Freezer Coil", "coil", -4.0)
     assert (two["entity"], two["role"]) == ("lt-2", "temperature")  # Sigint can't watch that one by itself
-    assert d.left_out == "staying with the same sensor of lake/Outdoor when its sensors change"
+    assert d.left_out == ("which sensor of Outdoor it watches for good, so look at it again when one is added or taken "
+                          "away")
 
 
 def test_durations() -> None:
