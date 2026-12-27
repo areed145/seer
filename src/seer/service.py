@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 from datetime import datetime
 from typing import Any
 from urllib.parse import quote
@@ -27,6 +28,8 @@ from .neighbors import Toolbox
 from .process_drafts import ProcessDrafter
 from .providers import Filled, Provider, build_provider, fill
 from .recall import Connections, began, context_alarm, context_root, recall
+
+log = logging.getLogger("seer")
 
 DDL = """
 CREATE TABLE IF NOT EXISTS seer_answers (
@@ -147,8 +150,16 @@ class SeerService:
                   case_id: str | None = None, asked_by: str = "api", correlation: str | None = None) -> Answer:
         """Find the lessons that bear on the question, ask the provider, and keep the answer."""
         ctx = dict(context or {})
+        about = ctx
+        # Whoever asks may have said only which case it is about: when that began decides too.
+        if case_id and self.cfg.dispatch.url and began(ctx, ctx.get("opened")) is None:
+            try:
+                case = await self._case(case_id)
+                about = {"opened": case.get("opened"), **(case.get("data") or {}), **ctx}
+            except (LookupError, PieceAway) as e:
+                log.warning("picking lessons without what case %s says: %s", case_id, e)
         lessons = await recall(self.knowledge, self.links, question, list(entities or []), self.cfg.lessons_per_answer,
-                               root=context_root(ctx), alarm=context_alarm(ctx), since=began(ctx))
+                               root=context_root(about), alarm=context_alarm(about), since=began(about, about.get("opened")))
         if case_id:
             ctx.setdefault("case_id", case_id)
         if entities:

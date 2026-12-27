@@ -84,7 +84,9 @@ class Connections:
             r = await self.client(link.url, link.token, 10).get(
                 "/cases", params={"state": "open", "entity": entity, "limit": 100})
             r.raise_for_status()
-            return min((began(c.get("data"), c.get("opened")) or LONG_AGO for c in r.json()), default=None)
+            cases = r.json()
+            alarms = [c for c in cases if (c.get("data") or {}).get("alert_id")]  # rather than a job someone wrote down last week
+            return min((began(c.get("data"), c.get("opened")) or LONG_AGO for c in alarms or cases), default=None)
         except (httpx.HTTPError, ValueError) as err:
             log.warning("Dispatch didn't say whether %s has an open case: %s", entity, err)
             return None
