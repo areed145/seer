@@ -26,7 +26,7 @@ from .models import AlarmDraft, Answer, Investigation, Lesson, ProcessDraft, Rec
 from .neighbors import Toolbox
 from .process_drafts import ProcessDrafter
 from .providers import Filled, Provider, build_provider, fill
-from .recall import Connections, context_alarm, context_root, recall
+from .recall import Connections, began, context_alarm, context_root, recall
 
 DDL = """
 CREATE TABLE IF NOT EXISTS seer_answers (
@@ -125,7 +125,8 @@ class SeerService:
         case = await self._case(case_id)
         data = case.get("data") or {}
         return await recall(self.knowledge, self.links, case["title"], list(case.get("entities") or []), limit,
-                            root=context_root(data), alarm=context_alarm(data), not_from=case["id"], strict=True)
+                            root=context_root(data), alarm=context_alarm(data), not_from=case["id"], strict=True,
+                            since=began(data, case.get("opened")))
 
     async def _case(self, case_id: str) -> dict[str, Any]:
         """A case, from Dispatch."""
@@ -147,7 +148,7 @@ class SeerService:
         """Find the lessons that bear on the question, ask the provider, and keep the answer."""
         ctx = dict(context or {})
         lessons = await recall(self.knowledge, self.links, question, list(entities or []), self.cfg.lessons_per_answer,
-                               root=context_root(ctx), alarm=context_alarm(ctx))
+                               root=context_root(ctx), alarm=context_alarm(ctx), since=began(ctx))
         if case_id:
             ctx.setdefault("case_id", case_id)
         if entities:
