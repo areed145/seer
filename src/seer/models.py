@@ -44,7 +44,8 @@ class AlarmDraft(BaseModel):
         "what an unfinished alarm can't: `reading` (null when none was found), `kind`, `limit`, `lasting`, `not`, `about` (the "
         "person's words), and what is `missing` or `guessed` in it")  # fmt: skip
     guessed: list[str] = Field(default_factory=list, description="Fields Seer chose or worded without the sentence saying so")
-    left_out: str = Field("", description="What the sentence asks for that an alarm can't say")
+    left_out: str = Field("", description="What the sentence asks for that an alarm can't say, and what a person has to look "
+        "after")  # fmt: skip
     note: str | None = Field(None, description="What Sigint says the draft still needs")
     model: str
     usage: dict[str, Any] = Field(default_factory=dict)

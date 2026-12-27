@@ -232,6 +232,7 @@ class Drafter:
                            f"Modes: {', '.join(modes) or 'none'}", f"Description: {said}"])
         got = await self.svc.fill(FILL, ask, form(list(keyed), modes))
         rows, out = conditions_of(got.data, keyed)
+        out += await self._by_themselves(rows)
         alarm, missing = alarm_of(got.data, rows, modes)
         guessed = [g for c in rows for g in c["guessed"]] + [g for g in got.data.get("guessed") or [] if g in IN_ALL]
         guessed = [g for g in dict.fromkeys(guessed) if g in IN_ONE or g not in missing]
@@ -294,6 +295,31 @@ class Drafter:
         if failed and not read_ok:
             raise failed[0]
         return list(roles.values()), len(failed)
+
+    async def _by_themselves(self, rows: list[dict[str, Any]]) -> list[str]:
+        """Have each condition watch its sensor as a thing of its own, as Conn's form does. Sigint works out a thing's roles at
+        each sync, so with two temperatures on a device a role can go to the other one (seer#24). Returns what to tell the
+        person when that can't be done."""
+
+        async def own(c: dict[str, Any]) -> str | None:
+            r = c["reading"]
+            if not r:
+                return None
+            g = None
+            if r.get("tag") and r.get("tag_scheme"):
+                space = {"namespace": r["namespace"]} if r.get("namespace") else {}
+                try:
+                    g = await self._get("sigint", "/ops/readings", entity=f"{r['tag_scheme']}={r['tag']}", **space)
+                except DraftError:  # the draft is still worth having
+                    g = None
+            one = next((x for x in (g or {}).get("readings") or [] if x.get("tag") == r["tag"]), None)
+            if g is None or one is None:
+                name = str(r["name"]).rpartition("/")[2]
+                return f"which sensor of {name} it watches for good, so look at it again when one is added or taken away"
+            c["reading"] = r | {"role": one["role"]} | {k: g.get(k) for k in ("entity", "name", *WHERE)}
+            return None
+
+        return list(dict.fromkeys(w for w in await asyncio.gather(*map(own, rows)) if w))
 
     async def _modes(self) -> list[str]:
         """The names of the operating modes any site has. None from a Sigint older than modes."""
