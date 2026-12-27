@@ -6,6 +6,8 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Changed
 
+- The review check on a pull request fails when nothing was reviewed, and the drills job runs every drill in Relay's `drill/`
+  (areed145/relay#406).
 - The files every piece's terminal console shares are Relay's latest: a console can open with a person's own sign-in
   (areed145/relay#368). Nothing here uses it yet.
 - The files every piece's terminal console shares are Relay's latest: a console can have the browser keep a line of text
