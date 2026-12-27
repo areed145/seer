@@ -34,6 +34,9 @@ class Fake:
         self.case: dict[str, Any] = {}
         self.lattice_down = False
         self.asked: list[str] = []
+        self.wells = 0  # more of them on the station than Lattice lists
+        self.lists = 3
+        self.merged: dict[str, str] = {}
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         self.asked.append(str(req.url))
@@ -48,10 +51,17 @@ class Fake:
         if self.lattice_down:
             raise httpx.ConnectError("down")
         eid = req.url.path.split("/")[5]
-        if eid not in UP:
+        if eid not in UP and eid not in self.merged:
             return httpx.Response(404)
-        rows = (UP if req.url.params["direction"] == "upstream" else DOWN)[eid]
-        return httpx.Response(200, json={"entities": [{"id": e, "name": f"field/{e}"} for e in rows]})
+        if not req.url.path.endswith("/impact"):
+            return httpx.Response(200, json={"id": eid, "name": f"field/{eid}"})
+        down = req.url.params["direction"] == "downstream"
+        eid = self.merged.get(eid, eid)
+        rows = (DOWN if down else UP)[eid]
+        if self.wells and eid == "station" and down:
+            rows = [f"well-{i}" for i in range(self.wells)]
+        return httpx.Response(200, json={"root": eid, "truncated": len(rows) > self.lists,
+                                         "entities": [{"id": e, "name": f"field/{e}"} for e in rows[: self.lists]]})
 
 
 def seer(fake: Fake, **kw: Any) -> SeerService:
@@ -137,6 +147,60 @@ async def test_order_is_same_entity_then_connected_then_words() -> None:
     assert ans.recalled[3]["applies"] is False and len(ans.lessons) == 3
     s.cfg.lessons_per_answer = 0
     assert (await s.ask(QUESTION, entities=["unit"])).recalled == []
+
+
+async def test_a_well_past_the_ones_lattice_lists_still_counts_as_affected(monkeypatch: pytest.MonkeyPatch) -> None:
+    """seer#56: the station feeds more wells than Lattice lists, so Seer asks the other way round."""
+    fake = Fake()
+    fake.wells = 5
+    for i in range(5):
+        monkeypatch.setitem(UP, f"well-{i}", ["station"])
+    fake.case = {"id": "case_2", "title": "Discharge pressure is low", "entities": ["station"], "data": {}}
+    s = seer(fake)
+    s.delete_lesson(s.knowledge.all()[0].id)
+    s.add_lesson("It freezes first", "Close its choke before the rest.", entities=["well-4"])
+    s.add_lesson("Paint the shed", "Blue.", entities=["other"])
+    [x] = await s.lessons_for("case_2")
+    assert (x.title, x.why) == ("It freezes first", "it is about field/well-4, which this affects")
+    fake.asked.clear()
+    fake.wells = 3  # it lists them all, so there is nothing more to ask
+    assert await s.lessons_for("case_2") == [] and not any("other" in a or "well-4" in a for a in fake.asked)
+
+
+async def test_a_well_whose_name_cannot_be_read_is_still_connected(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = Fake()
+    fake.wells = 5
+    monkeypatch.setitem(UP, "well-4", ["station"])
+    s = seer(fake)
+    s.links = Connections(s.cfg, httpx.MockTransport(
+        lambda r: fake(r) if r.url.path.endswith("/impact") else httpx.Response(200, text="{")))
+    s.add_lesson("It freezes first", "Close its choke.", entities=["well-4"])
+    [x] = [r for r in (await s.ask(QUESTION, entities=["station"])).recalled if "freezes" in r["title"]]
+    assert (x["why"], x["applies"]) == ("it is about well-4, which this affects", True)
+
+
+async def test_a_lesson_names_what_the_thing_was_merged_into() -> None:
+    fake = Fake()
+    fake.merged = {"old-station": "station"}
+    [x] = (await seer(fake).ask(QUESTION, entities=["old-station"])).recalled
+    assert x["why"] == "it is about the same entity"
+
+
+async def test_what_lattice_left_out_is_unknown_when_it_cannot_be_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = Fake()
+    fake.wells = 5
+    ask = fake.__call__
+
+    def away(req: httpx.Request) -> httpx.Response:
+        if "/well-4" in req.url.path:
+            raise httpx.ConnectError("down")
+        return ask(req)
+
+    s = seer(fake)
+    s.links = Connections(s.cfg, httpx.MockTransport(away))
+    s.add_lesson("Alarm equipment freezes first", "Close its choke.", entities=["well-4"])
+    [x] = [r for r in (await s.ask(QUESTION, entities=["station"])).recalled if "freezes" in r["title"]]
+    assert (x["why"], x["applies"]) == ("its words match", True)  # as when Lattice says nothing at all
 
 
 async def test_without_lattice_lessons_go_by_entity_and_words() -> None:

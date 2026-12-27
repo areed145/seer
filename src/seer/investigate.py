@@ -349,7 +349,7 @@ class _Gathering:
         after = [c for c in rows if at[c["id"]] > self.opened and c["target"] in near][::-1][:AFTER]
         await self.name([c["target"] for c in [*before, *after]])
         for c in [*before, *after]:
-            how = "" if c["target"] in near or not self.near else " (Lattice doesn't connect it to this)"
+            how = "" if c["target"] in near or not self.near or self.near.cut else " (Lattice doesn't connect it to this)"
             said = f"{c['requested_by']} asked for {asked(c)} on {self.called(c['target'])}{how}"
             said += f", because “{tidy(c['reason'], 150)}”" if c.get("reason") else ""
             late = "After it opened, " if at[c["id"]] > self.opened else ""
