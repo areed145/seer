@@ -85,7 +85,7 @@ class Connections:
                 "/cases", params={"state": "open", "entity": entity, "limit": 100})
             r.raise_for_status()
             cases = r.json()
-            # What an event opened, or an alert joined, rather than a job someone wrote down last week.
+            # What an event opened, rather than a job someone wrote down last week.
             alarms = [c for c in cases if {"alert_id", "_source"} & (c.get("data") or {}).keys()]
             return min((began(c.get("data"), c.get("opened")) or LONG_AGO for c in alarms or cases), default=None)
         except (httpx.HTTPError, ValueError) as err:
