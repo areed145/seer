@@ -222,7 +222,8 @@ def sigint(asked: list[httpx.Request], note: str | None = None) -> httpx.MockTra
         asked.append(req)
         if req.url.params["since"] == "90D":
             return httpx.Response(422, json={"detail": "since must be from an hour to 31 days"})
-        rows = [{"tag": t, "drawn": [] if t == "gone" else [
+        rows = [{"tag": t, "before": {"at": "2025-12-30T00:00:00+00:00", "value": 230.0} if t == "same" else None,
+                 "drawn": [] if t in ("gone", "same") else [
             [(START + timedelta(hours=i)).isoformat(), 0, 9e9, 500.0 if t == "flow" else 230.0] for i in range(48)]}
             for t in req.url.params.get_list("tag")]  # fmt: skip
         return httpx.Response(200, json={"note": note, "tags": rows})
@@ -245,6 +246,9 @@ async def test_tags_are_read_from_sigint_together() -> None:
     assert len(asked) == 1 and asked[0].url.params.get_list("tag") == ["flow", "head"]
     assert r.expected == 240 and r.value == 230  # what each last said, not the highest in between
     assert r.used["x"] == {"from": "sigint:flow", "readings": 48, "first": START.isoformat(), "last": "2026-01-02T23:00:00+00:00"}
+    same = await svc.run_method("against_curve", {"x": {"readings": [{"at": "2025-12-30T00:00:00Z", "value": 500}]},
+                                                  "y": {"tag": "same"}, "curve": PUMP["curve"]})  # fmt: skip
+    assert same.used["y"]["last"] == "2025-12-30T00:00:00+00:00", "it changed nothing since, and that is said"
     gone = await svc.run_method("against_curve", PUMP | {"y": {"tag": "gone"}})
     assert gone.refused == "missing_input" and "no readings of gone" in gone.says
 
