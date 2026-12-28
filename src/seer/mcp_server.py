@@ -21,9 +21,18 @@ def build_server(svc: SeerService) -> Any:
     mcp = FastMCP(name="seer", instructions=INSTRUCTIONS)
 
     @mcp.tool
-    async def ask(question: str, entities: list[str] | None = None, case_id: str | None = None) -> dict[str, Any]:
-        """Answer a question from Seer's lessons and its model. entities are Lattice ids."""
-        return (await svc.ask(question, entities=entities, case_id=case_id, asked_by="mcp")).model_dump(mode="json")
+    async def list_projects() -> list[dict[str, Any]]:
+        """The projects Seer has answers and lessons of: the namespace in Lattice (name), its sites, and whether it is an exercise
+        (not real)."""
+        return await svc.projects.listed()
+
+    @mcp.tool
+    async def ask(question: str, entities: list[str] | None = None, case_id: str | None = None,
+                  project: str | None = None) -> dict[str, Any]:
+        """Answer a question from Seer's lessons and its model. entities are Lattice ids. project, from list_projects, is for a
+        question about no entity or case."""
+        ans = await svc.ask(question, entities=entities, case_id=case_id, asked_by="mcp", project=project)
+        return ans.model_dump(mode="json")
 
     @mcp.tool
     async def draft_alarm(text: str) -> dict[str, Any]:
@@ -51,9 +60,11 @@ def build_server(svc: SeerService) -> Any:
         return [i.model_dump(mode="json") for i in svc.investigations(case_id)]
 
     @mcp.tool
-    def search_lessons(query: str, entities: list[str] | None = None, limit: int = 5) -> list[dict[str, Any]]:
-        """Lessons that bear on a question, best first."""
-        return [x.model_dump(mode="json") for x in svc.knowledge.search(query, entities=entities, limit=limit)]
+    async def search_lessons(query: str, entities: list[str] | None = None, limit: int = 5,
+                             project: str | None = None) -> list[dict[str, Any]]:
+        """Lessons that bear on a question, best first, optionally only of one project from list_projects."""
+        its = await svc.projects.where(project) if project else ("1 = 1", [])
+        return [x.model_dump(mode="json") for x in svc.knowledge.search(query, entities=entities, limit=limit, where=its)]
 
     @mcp.tool
     async def lessons_for_case(case_id: str, limit: int = 5) -> list[dict[str, Any]]:

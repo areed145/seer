@@ -37,7 +37,8 @@ def words(text: str) -> list[str]:
 
 def _lesson(r: dict[str, Any]) -> Lesson:
     return Lesson(id=r["id"], title=r["title"], body=r["body"], tags=loads(r["tags"]), entities=loads(r["entities"]),
-                  origin=r["origin"], created=parse_time(r["created"]) or now(), updated=parse_time(r["updated"]) or now())
+                  origin=r["origin"], project=r["project"],
+                  created=parse_time(r["created"]) or now(), updated=parse_time(r["updated"]) or now())
 
 
 class Knowledge:
@@ -45,6 +46,7 @@ class Knowledge:
         self.db = db
         db.script(DDL)
         self._name_origin()
+        db.add_column("seer_lessons", "project", "TEXT")
 
     def _name_origin(self) -> None:
         """Bring a store from when ``origin`` was called ``source`` up to date. The old column stays, for an older Seer."""
@@ -58,13 +60,14 @@ class Knowledge:
                 cur.execute("UPDATE seer_lessons SET origin = source WHERE origin IS NULL AND source IS NOT NULL")
 
     def add(self, title: str, body: str, *, tags: list[str] | None = None, entities: list[str] | None = None,
-            origin: str | None = None) -> Lesson:
+            origin: str | None = None, project: str | None = None) -> Lesson:
         t = now()
         lesson = Lesson(id=f"lsn_{new_id()}", title=title, body=body, tags=list(tags or []),
-                        entities=list(entities or []), origin=origin, created=t, updated=t)
-        self.db.execute("INSERT INTO seer_lessons (id, title, body, tags, entities, origin, created, updated) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                        (lesson.id, title, body, dumps(lesson.tags), dumps(lesson.entities), origin, iso(t), iso(t)))
+                        entities=list(entities or []), origin=origin, project=project, created=t, updated=t)
+        self.db.execute("INSERT INTO seer_lessons (id, title, body, tags, entities, origin, project, created, updated) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (lesson.id, title, body, dumps(lesson.tags), dumps(lesson.entities), origin, project,
+                         iso(t), iso(t)))
         return lesson
 
     def get(self, lesson_id: str) -> Lesson:
@@ -77,26 +80,33 @@ class Knowledge:
         lesson = self.get(lesson_id)
         data = lesson.model_dump() | {k: v for k, v in fields.items() if v is not None} | {"updated": now()}
         new = Lesson.model_validate(data)
-        self.db.execute("UPDATE seer_lessons SET title = ?, body = ?, tags = ?, entities = ?, origin = ?, updated = ? "
-                        "WHERE id = ?", (new.title, new.body, dumps(new.tags), dumps(new.entities), new.origin,
-                                         iso(new.updated), lesson_id))
+        if (new.entities, new.origin) != (lesson.entities, lesson.origin):
+            new.project = None  # it is about something else now: to be found again
+        self.db.execute("UPDATE seer_lessons SET title = ?, body = ?, tags = ?, entities = ?, origin = ?, project = ?, "
+                        "updated = ? WHERE id = ?", (new.title, new.body, dumps(new.tags), dumps(new.entities), new.origin,
+                                         new.project, iso(new.updated), lesson_id))
         return new
 
     def delete(self, lesson_id: str) -> None:
         if not self.db.execute("DELETE FROM seer_lessons WHERE id = ?", (lesson_id,)):
             raise LookupError(f"no lesson {lesson_id!r}")
 
-    def all(self, limit: int = 200) -> list[Lesson]:
-        return [_lesson(r) for r in self.db.query("SELECT * FROM seer_lessons ORDER BY updated DESC LIMIT ?", (limit,))]
+    def all(self, limit: int = 200, where: tuple[str, list[str]] = ("1 = 1", [])) -> list[Lesson]:
+        """The newest, of those that ``where`` keeps: SQL and its parameters."""
+        rows = self.db.query(f"SELECT * FROM seer_lessons WHERE {where[0]} ORDER BY updated DESC LIMIT ?", (*where[1], limit))
+        return [_lesson(r) for r in rows]
 
-    def search(self, query: str, *, entities: list[str] | None = None, limit: int = 5) -> list[Lesson]:
+    def search(self, query: str, *, entities: list[str] | None = None, limit: int = 5,
+               where: tuple[str, list[str]] = ("1 = 1", [])) -> list[Lesson]:
         """Lessons that share words with ``query``, best first. Lessons about ``entities`` rank first."""
         ents = set(entities or [])
-        scored = [(score + 10 * len(ents & set(x.entities)), x.updated, x) for score, x in self.candidates(query, list(ents))]
+        scored = [(score + 10 * len(ents & set(x.entities)), x.updated, x)
+                  for score, x in self.candidates(query, list(ents), where=where)]
         scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
         return [lesson for score, _, lesson in scored[:limit] if score > 0]
 
-    def candidates(self, query: str, entities: list[str], tag: str | None = None) -> list[tuple[int, Lesson]]:
+    def candidates(self, query: str, entities: list[str], tag: str | None = None,
+                   where: tuple[str, list[str]] = ("1 = 1", [])) -> list[tuple[int, Lesson]]:
         """Every lesson that shares a word with ``query``, is about one of ``entities`` or has ``tag``, with its words' score."""
         terms = words(query)
         if not terms and not entities and not tag:
@@ -112,7 +122,8 @@ class Knowledge:
             clauses.append("tags LIKE ?")
             args.append(f"%{dumps(tag)}%")
         out = []
-        for lesson in map(_lesson, self.db.query(f"SELECT * FROM seer_lessons WHERE {' OR '.join(clauses)}", args)):
+        for lesson in map(_lesson, self.db.query(f"SELECT * FROM seer_lessons WHERE {where[0]} AND ({' OR '.join(clauses)})",
+                                                 [*where[1], *args])):
             title, body, tags = lesson.title.lower(), lesson.body.lower(), " ".join(lesson.tags).lower()
             out.append((sum(3 * title.count(t) + 2 * tags.count(t) + body.count(t) for t in terms), lesson))
         return out

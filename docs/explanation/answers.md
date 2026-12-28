@@ -38,3 +38,18 @@ answer this question." With `neighbors:` configured it also works a tool loop ov
 see [Tools over the other pieces](tools.md). `max_steps` (default 12) caps the tool turns.
 
 A provider type is a plug-in under `seer.providers`; see [Add a provider](../how-to/add-a-provider.md).
+
+## One project at a time
+
+One Seer can answer for several projects: a project is a namespace in Lattice and the sites whose things are in it. Each answer, lesson
+and investigation is part of one, found in this order:
+
+1. the namespace that has the things it is about, or this node's own when one of them is there;
+2. the site its case is at, as Dispatch says;
+3. the project that whoever asked was looking at;
+4. this node's own, `lattice.namespace`.
+
+It is found once and kept, so the lists work while Lattice and Dispatch are away. What can't be placed because one of them is away shows with the
+node's own until it can. The projects there are come from Dispatch, or from Lattice when `dispatch.url` isn't set.
+
+It is a view, not a wall: which lessons bear on a question is decided as before, whichever project is shown.

@@ -19,6 +19,7 @@ nothing in it isn't shown, and the keys at the bottom are the ones that do somet
 | `[` `]` | The tab before, the tab after |
 | `↑` `↓`, `tab` | Move; to the detail, to scroll it, and back |
 | `/`, `esc` | Show only rows with these words; clear that |
+| `N` | Another project, or all of them, when there is [more than one](../explanation/answers.md#one-project-at-a-time). A question or lesson about nothing in particular is part of the one shown |
 | `0` | Go to another piece of Ops OS, once `OPS_OS_LINKS` [says where they are](https://areed145.github.io/relay/reference/console/#going-to-another-piece) |
 | `r`, `?`, `q` | Refresh, show the keys, quit |
 | `a` | Ask a question. The console goes to the answer when it comes; until then you can go on with something else |

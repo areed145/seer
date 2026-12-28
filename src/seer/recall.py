@@ -82,6 +82,14 @@ class Connections:
                 return other
         return r
 
+    async def space_of(self, entity: str) -> str | None:
+        """The namespace that has an entity, or None when none does."""
+        r = await self.of_entity(entity)
+        if r.status_code == 404:
+            return None
+        r.raise_for_status()
+        return self._spaces.get(entity, self.cfg.lattice.namespace)
+
     async def around(self, entities: list[str]) -> Around | None:
         """None when Lattice isn't configured or doesn't answer: then nothing is known about how things connect."""
         link = self.cfg.lattice

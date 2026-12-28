@@ -8,12 +8,13 @@ claude mcp add seer -- seer mcp -c /etc/seer/seer.yaml
 
 | Tool | Does |
 |---|---|
-| `ask` | Answer a question from lessons and the model |
+| `list_projects` | The [projects](../explanation/answers.md#one-project-at-a-time) there are answers and lessons of |
+| `ask` | Answer a question from lessons and the model. `project` is for one about no entity or case |
 | `draft_alarm` | Turn a sentence into a [draft alarm](../explanation/drafts.md) in Sigint, for a person to check |
 | `draft_process` | Turn a sentence into a [draft change to a process](../explanation/drafts.md#how-cases-are-worked) in Dispatch, for a person to check |
 | `investigate_case` | [Look into a case](../explanation/investigations.md): what changed before it, and what could have caused it, with the evidence |
 | `case_investigations` | What Seer already found about a case, newest first |
-| `search_lessons` | Lessons that bear on a question, best first |
+| `search_lessons` | Lessons that bear on a question, best first, all or of one `project` |
 | `lessons_for_case` | What earlier cases taught that bears on a Dispatch case, each with why it was picked |
 | `add_lesson` | Remember something learned |
 | `get_lesson` | One lesson |

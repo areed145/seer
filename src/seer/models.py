@@ -17,6 +17,7 @@ class Lesson(BaseModel):
     tags: list[str] = Field(default_factory=list)
     entities: list[str] = Field(default_factory=list, description="Lattice ids the lesson is about")
     origin: str | None = Field(None, description="Where it came from, such as a Dispatch case id")
+    project: str | None = Field(None, description="The namespace in Lattice of what it is about. Null while that isn't known yet")
     created: datetime
     updated: datetime
 
@@ -77,6 +78,7 @@ class Answer(BaseModel):
         default_factory=list, description="Every lesson that was considered: its id, title, why, and whether it applies")
     entities: list[str] = Field(default_factory=list)
     case_id: str | None = None
+    project: str | None = Field(None, description="The namespace in Lattice of what it is about. Null while that isn't known yet")
     model: str
     usage: dict[str, Any] = Field(default_factory=dict)
     steps: list[dict[str, Any]] = Field(default_factory=list, description="Tool calls made on the other pieces")
@@ -114,6 +116,7 @@ class Investigation(BaseModel):
     case_id: str
     title: str
     entities: list[str] = Field(default_factory=list)
+    project: str | None = Field(None, description="The namespace in Lattice of what it is about. Null while that isn't known yet")
     hypotheses: list[Hypothesis] = Field(default_factory=list, description="Likeliest first")
     evidence: list[Evidence]
     unread: dict[str, str] = Field(default_factory=dict, description="What couldn't be looked at, and why")
