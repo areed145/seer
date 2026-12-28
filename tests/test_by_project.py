@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -15,11 +16,21 @@ from seer.bus import MemoryBus
 from seer.by_project import Sorter
 from seer.console import Server
 from seer.db import Database
+from seer.methods import Example, Inputs, Method
+from seer.providers import AnthropicProvider
 from seer.recall import Connections
 from seer.service import SeerService
 from seer.tui import Ask, SeerConsole
 
 from .conftest import config
+from .test_tools import Scripted, text, use
+
+
+class ChokeIn(Inputs):
+    cv: float
+
+
+CHOKE = Method("choke", "A choke", ChokeIn, lambda x: {"value": x.cv, "says": "."}, "-", "-", "-", (Example("", {}, {}),))
 
 THINGS = {"home": ["ent_BOILER"], "field": ["ent_WELL"], "attic": ["ent_BOX"]}
 PROJECTS = [
@@ -295,3 +306,59 @@ async def test_a_seer_with_one_project_has_no_picker(svc: SeerService) -> None:
         await p.pause(0.4)
         await p.press("N")
         assert len(app.projects) == 1 and len(app.screen_stack) == 1
+
+
+# -- methods: each project has its own (#73)
+def scoped(monkeypatch: pytest.MonkeyPatch, *turns: list[Any]) -> tuple[SeerService, Scripted]:
+    """Homes without a decline, a field with a package of its own."""
+    from importlib.metadata import EntryPoint
+
+    here = EntryPoint("choke", "tests.test_by_project:CHOKE", "seer.methods")
+    object.__setattr__(here, "dist", SimpleNamespace(name="oil-gas"))
+    monkeypatch.setattr("seer.methods.register.entry_points", lambda group: [here])
+    cfg = config(dispatch={"url": "http://dispatch"}, lattice={"url": "http://lattice", "namespace": "home"},
+                 methods={"home": {"without": ["decline"]}, "field": {"packages": ["oil-gas"]}})  # fmt: skip
+    svc = SeerService(cfg, Database("memory"), MemoryBus("seer", "lake"), links=Connections(cfg, httpx.MockTransport(Pieces())))
+    script = Scripted(*turns)
+    svc.provider = AnthropicProvider(client=SimpleNamespace(beta=SimpleNamespace(messages=script)))
+    return svc, script
+
+
+async def test_a_model_is_offered_only_its_projects_methods(monkeypatch: pytest.MonkeyPatch) -> None:
+    decline = {"rate": {"readings": [{"at": f"2026-0{i}-01", "value": 100 - i} for i in range(1, 9)]}}
+    svc, script = scoped(monkeypatch, [use("method__decline", decline, 1)], [text("no")], [text("ok")], [text("ok")])
+    ans = await svc.ask("Is it worn?", entities=["ent_BOILER"])
+    assert not ans.steps[0]["ok"] and "no method 'decline'" in script.calls[1]["messages"][2]["content"][0]["content"]
+    await svc.ask("Is it worn?", entities=["ent_WELL"])
+    await svc.ask("Is it worn?", case_id="case_gone", entities=["ent_BOX"])  # of a project that the setup doesn't name
+    house, field, attic = ({t["name"][8:] for t in script.calls[i]["tools"]} for i in (0, 2, 3))
+    assert "spares" in house & field & attic
+    assert ("decline" in house, "choke" in house) == (False, False)
+    assert ("decline" in field, "choke" in field) == (True, True)
+    assert ("decline" in attic, "choke" in attic) == (True, False)
+
+
+async def test_whose_it_is_unknown_gets_what_all_have(monkeypatch: pytest.MonkeyPatch) -> None:
+    svc, _ = scoped(monkeypatch)
+    names = {m.name for m in svc.methods_of(None).all()}
+    assert "spares" in names and not {"decline", "choke"} & names
+
+
+async def test_a_person_sees_and_runs_a_projects_methods(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    svc, _ = scoped(monkeypatch)
+    with TestClient(create_app(svc.cfg, svc)) as c:
+        every = {m["name"]: m for m in c.get("/methods").json()}
+        assert every["choke"]["projects"] == ["field"] and every["choke"]["package"] == "oil-gas"
+        assert every["decline"]["projects"] == ["field"] and every["spares"]["projects"] == ["home", "field"]
+        assert "choke" not in {m["name"] for m in c.get("/methods", params={"project": "home"}).json()}
+        body = {"inputs": {"cv": 3}}
+        assert c.post("/methods/choke", json=body, params={"project": "field"}).json()["value"] == 3
+        r = c.post("/methods/choke", json=body, params={"project": "home"})
+        assert r.status_code == 404 and "home isn't offered" in r.json()["detail"]
+        assert c.post("/methods/choke", json=body).status_code == 200
+    assert "names packages" not in caplog.text
+    cfg = config(methods={"field": {"packages": ["gone"], "without": ["nothing"]}})
+    SeerService(cfg, Database("memory"), MemoryBus("seer", "lake"))
+    assert "aren't installed or bring none: gone" in caplog.text and "there aren't: nothing" in caplog.text

@@ -112,12 +112,14 @@ class Method:
     needs: str
     examples: tuple[Example, ...]
     version: int = 1
+    package: str = ""  # which installed package brings it. Seer sets this; its own have none
 
     def about(self) -> dict[str, Any]:
         return {
             "name": self.name,
             "title": self.title,
             "version": self.version,
+            "package": self.package or None,
             "standard": self.standard,
             "holds": self.holds,
             "needs": self.needs,

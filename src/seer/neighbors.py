@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import copy
 import json
 import logging
 import time
@@ -143,12 +144,21 @@ class Toolbox:
         self._servers: dict[str, _Server] = {}
         self._stack: contextlib.AsyncExitStack | None = None
         self._lock = asyncio.Lock()
+        self._whole: Toolbox | None = None
         self.unreachable: dict[str, str] = {}
 
     def __bool__(self) -> bool:
         return bool(self.neighbors or self.methods)
 
+    def offering(self, methods: Register) -> Toolbox:
+        """The same tools over the same connections, with only these methods."""
+        box = copy.copy(self)
+        box.methods, box._whole = methods, self._whole or self
+        return box
+
     async def open(self) -> None:
+        if self._whole:
+            return await self._whole.open()
         async with self._lock:
             if self._stack is not None:
                 return
@@ -178,7 +188,8 @@ class Toolbox:
             if self._stack is not None:
                 with contextlib.suppress(Exception):
                     await self._stack.aclose()
-            self._stack, self._servers = None, {}
+            self._stack = None
+            self._servers.clear()
 
     async def specs(self) -> list[dict[str, Any]]:
         """Tool definitions for the Messages API, in a stable order so the prompt cache holds."""

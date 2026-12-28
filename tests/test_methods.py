@@ -319,7 +319,7 @@ async def test_another_package_can_bring_one_and_a_broken_one_is_left_out(monkey
         raise Refusal("missing_input", "No curve.")
 
     mine = Method("choke", "A choke", Two, refuse, "Practice", "Always", "A curve", (Example("", {}, {}),))
-    entry = SimpleNamespace(name="choke", value="pack:choke", load=lambda: mine)
+    entry = SimpleNamespace(name="choke", value="pack:choke", load=lambda: mine, dist=SimpleNamespace(name="oil-gas"))
     broken = SimpleNamespace(name="bad", value="pack:bad", load=lambda: 1 / 0)
     odd = SimpleNamespace(name="odd", value="pack:odd", load=lambda: "not a method")
     monkeypatch.setattr(register, "entry_points", lambda group: [entry, broken, odd] if group == "seer.methods" else [])

@@ -6,6 +6,7 @@ import logging
 import re
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from importlib.metadata import entry_points
 from typing import Any
 
@@ -34,7 +35,7 @@ def installed() -> list[Method]:
         except Exception as e:
             log.warning("the method %s of %s was left out: %s", ep.name, ep.value, e)
             continue
-        out.append(m)
+        out.append(replace(m, package=ep.dist.name if ep.dist else ep.value.split(".")[0]))
     return out
 
 
@@ -52,6 +53,12 @@ class Register:
 
     def all(self) -> list[Method]:
         return [self._all[k] for k in sorted(self._all)]
+
+    def only(self, keep: Callable[[Method], bool]) -> Register:
+        """The same register with fewer in it."""
+        less = Register(self.history, more=[])
+        less._all = {k: m for k, m in self._all.items() if keep(m)}
+        return less
 
     def get(self, name: str) -> Method:
         if name not in self._all:

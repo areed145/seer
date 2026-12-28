@@ -72,6 +72,7 @@ class SeerService:
         self.provider = provider or build_provider(cfg.provider)
         self.links = links or Connections(cfg)
         self.methods = Register(self.history if cfg.sigint.url else None)
+        self._check_methods()
         self.tools = tools if tools is not None else Toolbox(cfg.neighbors, methods=self.methods)
         self.projects = Projects(self)
         self._tasks: list[asyncio.Task[None]] = []
@@ -212,9 +213,38 @@ class SeerService:
             raise PieceAway(f"Sigint has no readings to give: {got['note']}")
         return {t["tag"]: [Reading(at=d[0], value=d[3]) for d in t["drawn"]] for t in got["tags"]}
 
-    async def run_method(self, name: str, inputs: dict[str, Any]) -> Result:
-        """Run a calculation (:mod:`seer.methods`). Nothing is kept: a result counts once an answer rests on it."""
-        return await self.methods.run(name, inputs)
+    def _check_methods(self) -> None:
+        there = {m.name for m in self.methods.all()}
+        packages = {m.package for m in self.methods.all()} - {""}
+        for project, its in self.cfg.methods.items():
+            if gone := set(its.packages) - packages:
+                log.warning("methods.%s names packages that aren't installed or bring none: %s", project, ", ".join(sorted(gone)))
+            if gone := set(its.without) - there:
+                log.warning("methods.%s leaves out methods there aren't: %s", project, ", ".join(sorted(gone)))
+
+    def methods_of(self, project: str | None) -> Register:
+        """What a project is offered. When it isn't known which one it is, what all of them are."""
+        by = self.cfg.methods
+        if not by:
+            return self.methods
+        packages = set(by[project].packages) if project in by else set()
+        without = {n for k, its in by.items() for n in its.without if project is None or k == project}
+        return self.methods.only(lambda m: m.package in packages if m.package else m.name not in without)
+
+    async def methods_listed(self, project: str | None = None) -> list[dict[str, Any]]:
+        """Those a project is offered, or all of them. ``projects`` says who is offered each."""
+        offered = {r["name"]: {m.name for m in self.methods_of(r["name"]).all()} for r in await self.projects.listed()}
+        shown = self.methods_of(project) if project else self.methods
+        return [m.about() | {"projects": [p for p, its in offered.items() if m.name in its]} for m in shown.all()]
+
+    async def run_method(self, name: str, inputs: dict[str, Any], project: str | None = None) -> Result:
+        """Run a calculation (:mod:`seer.methods`). Nothing is kept: a result counts once an answer rests on it. With ``project``,
+        only one that it is offered."""
+        self.methods.get(name)
+        its = self.methods_of(project) if project else self.methods
+        if name not in (names := [m.name for m in its.all()]):
+            raise LookupError(f"{project} isn't offered the method {name!r}. It has {', '.join(names)}")
+        return await its.run(name, inputs)
 
     # -- answers ---------------------------------------------------------------------------------------------
     async def ask(self, question: str, *, entities: list[str] | None = None, context: dict[str, Any] | None = None,
@@ -243,8 +273,10 @@ class SeerService:
         if known:
             ctx[KNOWN] = "".join(f"\n  [{s.id}] {p.name}: {s.text}"
                                  + (f" (in doubt: {'; '.join(s.doubts.values())})" if s.doubts else "") for p, s in known)
-        reply = await self.provider.answer(question, lessons, ctx, tools=self.tools or None)
         place = await self.projects.of(list(entities or []), case_id, project)
+        tools = self.tools.offering(self.methods_of(place)) if self.cfg.methods and self.tools.methods else self.tools
+        reply = await self.provider.answer(question, lessons, ctx, tools=tools or None)
+        place = place or await self.projects.of(list(entities or []), case_id, project)
         ans = Answer(id=f"ans_{new_id()}", question=question, text=reply.text, lessons=reply.cited,
                      recalled=[{"id": x.id, "title": x.title, "why": x.why, "applies": x.applies} for x in lessons],
                      known=[{"id": s.id, "entity": p.entity, "text": s.text, "doubt": "; ".join(s.doubts.values()),

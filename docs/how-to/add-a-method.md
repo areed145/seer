@@ -56,7 +56,7 @@ LOADING = Method(
 loading = "seer_oilfield:LOADING"
 ```
 
-Install the package beside Seer and restart it. `seer method` lists it, and the model is offered it. One that can't be loaded, or
+Install the package beside Seer, name it under `methods` for the [projects](../explanation/methods.md#what-each-project-is-offered) that need it, and restart Seer. `seer method` lists it, and the model is offered it. One that can't be loaded, or
 that has the name of another, is left out with a warning in the log.
 
 ## 3. Test it
