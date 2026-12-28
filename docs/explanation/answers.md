@@ -52,4 +52,9 @@ and investigation is part of one, found in this order:
 It is found once and kept, so the lists work while Lattice and Dispatch are away. What can't be placed because one of them is away shows with the
 node's own until it can. The projects there are come from Dispatch, or from Lattice when `dispatch.url` isn't set.
 
-It is a view, not a wall: which lessons bear on a question is decided as before, whichever project is shown.
+Lattice doesn't know a project's sites or whether it is an [exercise](https://areed145.github.io/relay/ops-os/projects/). Without `dispatch.url`, Seer asks Relay
+for that (`relay_api.url`), or else Sigint (`sigint.url`). With none of the three, no project is marked as an exercise.
+
+An answer, an investigation and the lessons shown on a case get only their own project's lessons, neither cited nor listed as ones that may not apply. The one exception is a
+lesson about a thing that the question itself names. While a piece is away and nobody can say which project a question is part of, only those that name
+its things are picked. With one project, nothing is left out.

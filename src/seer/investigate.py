@@ -442,6 +442,7 @@ class _Gathering:
             alarm=context_alarm(known),
             not_from=self.case["id"],
             since=began(known, self.case.get("opened")),
+            ours=await self.svc.projects.lessons_of(self.entities, self.case["id"]),
         ):
             if x.applies:
                 self.add("lesson", "seer", f"A lesson, picked because {x.why}: {x.title}. {x.body}", x.id)

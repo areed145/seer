@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 
 import httpx
 
 from .db import loads
+from .models import Lesson
 
 if TYPE_CHECKING:
     from .service import SeerService
@@ -23,6 +25,7 @@ if TYPE_CHECKING:
 log = logging.getLogger("seer.projects")
 
 FRESH_S = 60.0  # how long what Dispatch or Lattice said of the projects is used again
+SOON = 1.5  # seconds to wait for Lattice and Dispatch before lessons are picked with what is known
 AGAIN_S = 60.0  # how often what couldn't be placed is tried again
 KEPT = 10_000  # things whose project is remembered
 TABLES = ("seer_answers", "seer_lessons", "seer_investigations")
@@ -38,6 +41,7 @@ class Projects:
         self.own = svc.cfg.lattice.namespace
         self.rows: list[dict[str, Any]] = self._with_own([])
         self.read_at: float | None = None
+        self.known = False  # whether a piece has said which there are
         self.wake = asyncio.Event()
         self._things: dict[str, str | None] = {}
 
@@ -54,7 +58,7 @@ class Projects:
                     log.warning("which projects there are is not known from here: %s: %s", type(e).__name__, e)
                     continue
                 if rows:
-                    self.rows = self._with_own(rows)
+                    self.rows, self.known = self._with_own(rows), True
                     break
         return self.rows
 
@@ -75,7 +79,25 @@ class Projects:
         if not link.url:
             return []
         r = await self.svc.links.client(link.url, link.token, link.timeout).get("/api/")
-        return [{"name": str(n["name"]), "sites": [], "exercise": False} for n in r.raise_for_status().json()["namespaces"]]
+        names = [str(n["name"]) for n in r.raise_for_status().json()["namespaces"]]
+        said = await self._from_the_sites()
+        return [{"name": n, "sites": said[n]["sites"], "exercise": said[n]["exercise"]} if n in said
+                else {"name": n, "sites": [], "exercise": False} for n in names]  # fmt: skip
+
+    async def _from_the_sites(self) -> dict[str, dict[str, Any]]:
+        """The sites of each project and whether it is an exercise, which Lattice doesn't know: from Relay, or else Sigint. When
+        neither answers, as they last said."""
+        cfg = self.svc.cfg
+        for link, path in ((cfg.relay_api, "/api/projects"), (cfg.sigint, "/ops/projects")):
+            if not link.url:
+                continue
+            try:
+                r = await self.svc.links.client(link.url, link.token, link.timeout).get(path, timeout=2)
+                rows = r.raise_for_status().json()
+                return {str(p["name"]): {"sites": [str(s) for s in p["sites"]], "exercise": bool(p["exercise"])} for p in rows}
+            except (httpx.HTTPError, KeyError, TypeError, ValueError) as e:
+                log.warning("which projects are exercises is not known from %s: %s: %s", link.url, type(e).__name__, e)
+        return {r["name"]: r for r in self.rows}
 
     def _with_own(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Nothing in Seer waits for a person, so nothing is ``open``."""
@@ -92,6 +114,36 @@ class Projects:
         if not others:
             return "1 = 1", []
         return f"(project IS NULL OR project NOT IN ({', '.join('?' * len(others))}))", others
+
+    async def lessons_of(self, entities: list[str], case_id: str | None,
+                         said: str | None = None) -> Callable[[Lesson], bool] | None:
+        """Which lessons are of the same project as a question, so that one project's never show in another's answer. None when
+        there is only one project. When nobody can say whose the question or a lesson is, it isn't."""
+        place: str | None = None
+
+        async def look() -> None:
+            nonlocal place
+            await self.listed()
+            place = await self.of(entities, case_id, said)
+            await Sorter(self.svc).once(("seer_lessons",))  # one added just now
+
+        try:
+            await asyncio.wait_for(look(), SOON)
+        except TimeoutError:
+            log.warning("picking lessons without all that Lattice and Dispatch say of the projects: they took over %s s", SOON)
+        others = {r["name"] for r in self.rows if not r["own"]}
+        if not self.known:  # what was kept says whether there are others
+            for table in TABLES:
+                others |= {r["project"] for r in self.svc.db.query(f"SELECT DISTINCT project FROM {table}") if r["project"]}
+            others.discard(self.own)
+        if not others:
+            return None
+
+        def of(project: str | None) -> str | None:
+            """As the lists have it: one that isn't among the projects is this node's own."""
+            return project if project is None or project in others else self.own
+
+        return lambda x: place is not None and of(x.project) == of(place)
 
     # -- which one a row is part of ---------------------------------------------------------------------------
     async def of(self, entities: list[str], case_id: str | None, said: str | None = None) -> str | None:
@@ -150,11 +202,11 @@ class Sorter:
     def __init__(self, svc: SeerService) -> None:
         self.svc = svc
 
-    async def once(self) -> int:
+    async def once(self, tables: tuple[str, ...] = TABLES) -> int:
         """How many were placed."""
         db, projects = self.svc.db, self.svc.projects
         done = 0
-        for table in TABLES:
+        for table in tables:
             for r in db.query(f"SELECT * FROM {table} WHERE project IS NULL"):
                 if table == "seer_lessons":
                     entities, case_id = loads(r["entities"]), r["origin"]

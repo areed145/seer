@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from seer.app import create_app
@@ -44,6 +45,8 @@ class Pieces:
         if req.url.host in self.away:
             raise httpx.ConnectError("refused")
         path = req.url.path.strip("/").split("/")
+        if req.url.host in ("relay", "sigint"):
+            return httpx.Response(200, json=PROJECTS)
         if req.url.host == "dispatch":
             if path == ["api", "projects"]:
                 return httpx.Response(200, json=PROJECTS)
@@ -128,6 +131,82 @@ async def test_the_projects_come_from_dispatch_or_else_from_lattice() -> None:
     assert [p["name"] for p in await alone.projects.listed()] == ["home", "field", "attic"]
     neither = seer(Pieces(), dispatch={}, lattice={})
     assert [(p["name"], p["sites"]) for p in await neither.projects.listed()] == [("home", ["lake"])]
+
+
+async def test_without_dispatch_relay_or_sigint_says_what_is_an_exercise() -> None:
+    for knows in ({"relay_api": {"url": "http://relay"}}, {"sigint": {"url": "http://sigint"}}):
+        alone = seer(Pieces(), dispatch={}, **knows)
+        got = {p["name"]: (p["exercise"], p["sites"]) for p in await alone.projects.listed()}
+        assert got == {"home": (False, ["lake", "hewie"]), "field": (True, ["northfield"]), "attic": (False, [])}
+    pieces = Pieces()
+    pieces.away = {"relay"}
+    both = seer(pieces, dispatch={}, relay_api={"url": "http://relay"}, sigint={"url": "http://sigint"})
+    assert [p["exercise"] for p in await both.projects.listed()] == [False, True, False]  # the next one says
+    pieces.away = {"relay", "sigint"}
+    both.projects.read_at = None
+    assert [p["exercise"] for p in await both.projects.listed()] == [False, True, False]  # as they last said
+
+
+# -- whose lessons an answer gets --------------------------------------------------------------------------------
+def taught(svc: SeerService) -> dict[str, str]:
+    """A lesson at each project that the word \"wanders\" finds."""
+    return {
+        "boiler": svc.add_lesson("A boiler that wanders", "b", entities=["ent_BOILER"]).id,
+        "well": svc.add_lesson("A well that wanders", "b", entities=["ent_WELL"]).id,
+        "house": svc.add_lesson("Whatever wanders at the house", "b", project="home").id,
+        "field": svc.add_lesson("Whatever wanders at the field", "b", project="field").id,
+    }
+
+
+async def test_an_answer_gets_only_its_own_projects_lessons() -> None:
+    svc = seer(Pieces())
+    ids = taught(svc)
+
+    async def got(**asked: Any) -> set[str]:
+        ans = await svc.ask("It wanders", **asked)
+        return {name for name, i in ids.items() if i in {x["id"] for x in ans.recalled}}
+
+    house, field = {"boiler", "house"}, {"well", "field"}
+    assert await got(project="home") == house and await got(project="field") == field
+    assert await got() == house  # about nothing in particular, so this node's own
+    assert await got(entities=["ent_BOILER"], project="field") == house and await got(entities=["ent_WELL"]) == field
+    assert await got(case_id="case_well") == field
+    assert await got(entities=["ent_WELL", "ent_BOILER"]) == house | {"well"}  # they named the well themselves
+
+
+async def test_a_case_gets_only_its_own_projects_lessons(monkeypatch: pytest.MonkeyPatch) -> None:
+    svc = seer(Pieces())
+    ids = taught(svc)
+    monkeypatch.setitem(CASES, "case_well", CASES["case_well"] | {"title": "Whatever wanders", "opened": "2026-12-28T00:00:00Z"})
+    assert {x.id for x in await svc.lessons_for("case_well")} <= {ids["well"], ids["field"]}
+    inv, text, _ = await svc.look_into("case_well", asked_by="test")
+    found = {e.ref for e in inv.evidence if e.kind == "lesson"}
+    assert ids["field"] in found and not found & {ids["boiler"], ids["house"]} and "at the house" not in text
+
+
+async def test_lessons_while_the_pieces_that_know_the_projects_are_away() -> None:
+    pieces = Pieces()
+    svc = seer(pieces)
+    ids = taught(svc)
+    assert await Sorter(svc).once() == 2
+    late = svc.add_lesson("A pump that wanders", "b", entities=["ent_WELL"]).id
+    pieces.away = {"lattice", "dispatch"}
+    svc.projects._things.clear()
+
+    async def got(**asked: Any) -> set[str]:
+        return {x["id"] for x in (await svc.ask("It wanders", **asked)).recalled}
+
+    assert await got(project="home") == {ids["boiler"], ids["house"]}  # it doesn't know the list yet, but what it kept says
+    assert await got(entities=["ent_WELL"]) == {ids["well"], late}  # nobody can say whose it is: only what names the thing
+
+
+async def test_a_seer_with_one_project_picks_by_words_while_lattice_is_away() -> None:
+    pieces = Pieces()
+    pieces.away = {"lattice", "dispatch"}
+    svc = seer(pieces)
+    said = svc.add_lesson("A boiler that wanders", "b", entities=["ent_BOILER"])
+    ans = await svc.ask("It wanders", entities=["ent_PUMP"])
+    assert [x["id"] for x in ans.recalled] == [said.id]
 
 
 async def test_a_store_from_before_there_were_projects(tmp_path: Path) -> None:
