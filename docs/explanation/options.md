@@ -33,7 +33,8 @@ and shown beside the result.
 
 - **It doesn't choose.** It says which costs least. Money isn't everything, so an option that is unsafe doesn't belong on the list, and a `risk`
   in words stands beside the numbers.
-- **It doesn't guess.** When the case says no loss, there is no total, only which option is cheapest below and above some loss. An option without an
+- **It doesn't guess.** The loss is what the case's alerts say now, or what the site expects (`loses` on the step) until they say as much, and
+  `losing_said_by` tells which. When neither says, there is no total, only which option is cheapest below and above some loss. An option without an
   estimate is listed and not compared. A loss in another unit than the step's is refused.
 - **It calls no winner when it is close.** Two options within 10% of each other are too close to call on cost.
 - **It takes the loss to stay as it is,** and every option to end all of it. An option that brings half of it back isn't something it can say yet.

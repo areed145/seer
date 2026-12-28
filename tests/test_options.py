@@ -132,6 +132,15 @@ async def test_what_cant_be_compared_says_why(more: dict[str, Any], why: str) ->
     assert all(o.expected is None for o in c.options) and c.options[1].estimate
 
 
+async def test_what_the_site_expects_counts_until_the_case_says_as_much() -> None:
+    decides = DECIDES | {"loses": {"value": 400, "unit": "bbl/d"}}
+    tasks = [{"id": "t", "decision": decides}]
+    for loss, used, by in ((None, 400, "site"), (80, 400, "site"), (400, 400, "case"), (500, 500, "case")):
+        said = {"value": loss, "unit": "bbl/d"} if loss else None
+        c = await seer(a_case(tasks=tasks, loss=said)).options_for("case_1")
+        assert c.losing and (c.losing["value"], c.losing_said_by) == (used, by) and c.result.value
+
+
 async def test_a_case_that_says_no_loss_has_no_total() -> None:
     c = await seer(a_case(loss=None)).options_for("case_1")
     assert c.result.flag == "loss_unknown" and c.options[1].hours == 4 and c.options[1].expected is None

@@ -37,7 +37,10 @@ class Comparison(BaseModel):
     case_id: str
     task_id: str
     title: str = Field(description="What the step asks")
-    losing: dict[str, Any] | None = Field(None, description="What Dispatch says is being lost now: value and unit")
+    losing: dict[str, Any] | None = Field(None, description="The loss that was counted: value and unit")
+    losing_said_by: str | None = Field(
+        None, description="`case`: its alerts say so now. `site`: what it expects when this happens, as the case says less so far"
+    )
     worth: dict[str, Any] | None = Field(None, description="What the site says a loss is worth")
     options: list[ComparedOption]
     result: Result = Field(description="The method's own answer, or why it has none")
@@ -63,6 +66,10 @@ async def compare(case: dict[str, Any], methods: Register) -> Comparison:
         raise LookupError(f"case {case['id']!r} has no open step whose options have estimates")
     decision, losing = at["decision"], case.get("loss")
     estimates, worth, opens = decision["estimates"], decision["worth"], decision.get("opens") or {}
+    said_by, usual = "case" if losing else None, decision.get("loses")
+    less = losing and usual and losing["unit"] == usual["unit"] and losing["value"] < usual["value"]
+    if usual and (less or not losing):
+        losing, said_by = usual, "site"
     ways = [_way(o, estimates[o]) for o in decision["options"] if o in estimates]
     if len(ways) < 2:
         result = _refused(methods, "Only one option has an estimate, so there is nothing to compare it with.")
@@ -79,7 +86,7 @@ async def compare(case: dict[str, Any], methods: Register) -> Comparison:
         for o in decision["options"]
     ]  # fmt: skip
     return Comparison(case_id=case["id"], task_id=at["id"], title=at.get("title") or at.get("step") or "", losing=losing,
-                      worth=worth, options=options, result=result)  # fmt: skip
+                      losing_said_by=said_by, worth=worth, options=options, result=result)  # fmt: skip
 
 
 def _refused(methods: Register, why: str) -> Result:
