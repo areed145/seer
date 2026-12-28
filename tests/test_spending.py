@@ -443,6 +443,7 @@ async def test_without_a_key_it_says_so_and_costs_nothing(monkeypatch: pytest.Mo
     with pytest.raises(CannotFill, match="no key"):
         await s.fill("Say yes", "Is it?", FORM)
     monkeypatch.setenv("ANTHROPIC_PROFILE", "nobody")
+    s.provider._client = None  # type: ignore[attr-defined]
     with pytest.raises(CannotFill, match="can't be asked"):
         await s.fill("Say yes", "Is it?", FORM)
     assert money(s)["spent"] == 0
