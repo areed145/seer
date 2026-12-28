@@ -35,6 +35,8 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 - A question asked while the model can't be reached is answered with the lessons that apply and says why (#75). It was an error, and a Dispatch step sent to Seer
   stayed claimed.
+- A method can use a tag that reports only changes and said nothing in the time asked for (#79): it gets the last value before that, at its own time. It was refused
+  as having no readings.
 - A lesson that an agent adds with the MCP tool `add_lesson` is a draft until a person accepts it (#70). It was in every answer at once. The tool returns the
   draft, whose `case_id` is null and `origin` is where the agent says it comes from.
 - One project's lessons no longer show in another's answers, investigations or cases, not even as ones that may not apply (#63), unless the question

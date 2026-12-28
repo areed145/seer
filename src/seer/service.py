@@ -232,7 +232,8 @@ class SeerService:
 
     # -- methods ---------------------------------------------------------------------------------------------
     async def history(self, tags: list[str], since: str) -> dict[str, list[Reading]]:
-        """The readings of some tags, from Sigint: what each last said in every thousandth of the time, so that they line up."""
+        """The readings of some tags, from Sigint: what each last said in every thousandth of the time, so that they line up. One
+        that said nothing in it comes with the last it said before, at the time it did."""
         link = self.cfg.sigint
         assert link.url is not None
         try:
@@ -245,7 +246,11 @@ class SeerService:
             raise PieceAway(f"Sigint didn't answer: {e}") from e
         if got.get("note"):
             raise PieceAway(f"Sigint has no readings to give: {got['note']}")
-        return {t["tag"]: [Reading(at=d[0], value=d[3]) for d in t["drawn"]] for t in got["tags"]}
+        out = {t["tag"]: [Reading(at=d[0], value=d[3]) for d in t["drawn"]] for t in got["tags"]}
+        for t in got["tags"]:  # one that reports only changes and said nothing in that time is still what it last was
+            if not out[t["tag"]] and (last := t.get("before")):
+                out[t["tag"]] = [Reading(at=last["at"], value=last["value"])]
+        return out
 
     def _check_methods(self) -> None:
         there = {m.name for m in self.methods.all()}
