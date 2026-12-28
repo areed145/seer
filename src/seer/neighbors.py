@@ -17,15 +17,19 @@ import json
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from .settings import KEPT, Model, Secret
+
+if TYPE_CHECKING:
+    from .methods import Register
 
 log = logging.getLogger("seer.neighbors")
 
 SEP = "__"
+METHOD = "method"  # what stands for the neighbor in the name of one of Seer's own methods
 REQUEST = "request_command"
 PREVIEW = "preview"
 MAX_RESULT_CHARS = 20_000
@@ -40,6 +44,13 @@ class Neighbor(Model):
     tools: list[str] | None = Field(None, description="Tools Seer may call; unset means the server's read-only tools")
     timeout: float = 30.0
 
+    @field_validator("name")
+    @classmethod
+    def _taken(cls, v: str) -> str:
+        if v == METHOD:
+            raise ValueError(f"{METHOD!r} is what Seer's own methods are called by: give the neighbor another name")
+        return v
+
 
 @dataclass
 class ToolCall:
@@ -50,11 +61,14 @@ class ToolCall:
     ok: bool
     seconds: float
     note: str | None = None
+    result: dict[str, Any] | None = None  # of a method, whole: it is what the answer's numbers rest on
 
     def as_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"tool": self.tool, "args": self.args, "ok": self.ok, "seconds": self.seconds}
         if self.note:
             d["note"] = self.note
+        if self.result is not None:
+            d["result"] = self.result
         return d
 
 
@@ -118,11 +132,13 @@ class Toolbox:
     """The neighbors' MCP tools, connected on first use and kept open until :meth:`close`.
 
     ``transports`` maps a neighbor name to anything ``fastmcp.Client`` accepts in place of its URL (tests pass an
-    in-process server).
+    in-process server). ``methods`` are Seer's own (:mod:`seer.methods`), offered beside them as ``method__<name>``.
     """
 
-    def __init__(self, neighbors: list[Neighbor], *, transports: dict[str, Any] | None = None) -> None:
+    def __init__(self, neighbors: list[Neighbor], *, transports: dict[str, Any] | None = None,
+                 methods: Register | None = None) -> None:
         self.neighbors = neighbors
+        self.methods = methods
         self.transports = transports or {}
         self._servers: dict[str, _Server] = {}
         self._stack: contextlib.AsyncExitStack | None = None
@@ -130,7 +146,7 @@ class Toolbox:
         self.unreachable: dict[str, str] = {}
 
     def __bool__(self) -> bool:
-        return bool(self.neighbors)
+        return bool(self.neighbors or self.methods)
 
     async def open(self) -> None:
         async with self._lock:
@@ -168,6 +184,9 @@ class Toolbox:
         """Tool definitions for the Messages API, in a stable order so the prompt cache holds."""
         await self.open()
         out: list[dict[str, Any]] = []
+        for m in self.methods.all() if self.methods else []:
+            out.append({"name": f"{METHOD}{SEP}{m.name}", "description": f"[method] {m.title}. {m.holds} Needs: {m.needs}",
+                        "input_schema": m.takes.model_json_schema()})
         for name in sorted(self._servers):
             server = self._servers[name]
             for tname in sorted(server.tools):
@@ -189,6 +208,14 @@ class Toolbox:
         def done(text: str, ok: bool, note: str | None = None) -> tuple[str, ToolCall]:
             return text, ToolCall(name, args, ok, round(time.perf_counter() - started, 3), note)
 
+        if neighbor == METHOD and self.methods:
+            try:
+                result = await self.methods.run(tool, args)
+            except Exception as e:  # inputs that don't fit, or Sigint away: the model is told, and can put it right
+                return done(f"{name} failed: {e}", False, "error")
+            text, call = done(result.model_dump_json(), result.refused is None, result.refused and f"refused: {result.says}")
+            call.result = result.model_dump(mode="json")
+            return text, call
         if server is None or tool not in server.tools:
             return done(f"Seer has no tool named {name!r}.", False, "unknown tool")
         try:

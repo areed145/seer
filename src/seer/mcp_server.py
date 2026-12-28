@@ -12,7 +12,8 @@ from .service import SeerService
 
 INSTRUCTIONS = """Seer is the reasoning layer and the memory of lessons learned in an operations center. Use
 search_lessons before diagnosing something, add_lesson when a case teaches something worth remembering (a cause, a
-fix, what to check first), and ask for an answer that cites lessons. Seer never acts on equipment."""
+fix, what to check first), and ask for an answer that cites lessons. For a number, such as a decline, a machine
+against its curve or a remaining life, use list_methods and run_method instead of working it out. Seer never acts on equipment."""
 
 
 def build_server(svc: SeerService) -> Any:
@@ -58,6 +59,17 @@ def build_server(svc: SeerService) -> Any:
     def case_investigations(case_id: str) -> list[dict[str, Any]]:
         """What Seer already found about a case, newest first."""
         return [i.model_dump(mode="json") for i in svc.investigations(case_id)]
+
+    @mcp.tool
+    def list_methods() -> list[dict[str, Any]]:
+        """The calculations Seer can run: the practice each follows, when it holds, its inputs as a JSON Schema, an example."""
+        return [m.about() for m in svc.methods.all()]
+
+    @mcp.tool
+    async def run_method(name: str, inputs: dict[str, Any]) -> dict[str, Any]:
+        """Run a calculation from list_methods. The result has its range, how it was worked out and what from. One that can't
+        answer says what is missing, in refused and says: don't estimate instead."""
+        return (await svc.run_method(name, inputs)).model_dump(mode="json")
 
     @mcp.tool
     async def search_lessons(query: str, entities: list[str] | None = None, limit: int = 5,

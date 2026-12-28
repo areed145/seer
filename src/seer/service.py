@@ -24,6 +24,7 @@ from .investigate import SAID, STOPPED, Investigator, PieceAway, look, weigh
 from .knowledge import Knowledge
 from .learn import DDL as LEARNED
 from .learn import Learner
+from .methods import Reading, Register, Result
 from .models import AlarmDraft, Answer, Investigation, Lesson, ProcessDraft, RecalledLesson
 from .neighbors import Toolbox
 from .process_drafts import ProcessDrafter
@@ -64,8 +65,9 @@ class SeerService:
             db.add_column(table, "project", "TEXT")
         self.outbox = Outbox(db, bus, domain="agents")
         self.provider = provider or build_provider(cfg.provider)
-        self.tools = tools if tools is not None else Toolbox(cfg.neighbors)
         self.links = links or Connections(cfg)
+        self.methods = Register(self.history if cfg.sigint.url else None)
+        self.tools = tools if tools is not None else Toolbox(cfg.neighbors, methods=self.methods)
         self.projects = Projects(self)
         self._tasks: list[asyncio.Task[None]] = []
 
@@ -100,6 +102,7 @@ class SeerService:
     def info(self) -> dict[str, Any]:
         return {"site": self.cfg.site, "relay": self.cfg.relay.enabled, "connected": self.bus.connected,
                 "provider": self.provider.name, "lessons": len(self.knowledge.all(10_000)),
+                "methods": len(self.methods.all()),
                 "dispatch": self.cfg.dispatch.url is not None, "investigates": self.cfg.investigate is not None,
                 "learns": self.cfg.dispatch.url is not None and self.cfg.dispatch.learn,
                 "unsent_events": self.outbox.unsent(),
@@ -154,6 +157,27 @@ class SeerService:
         except (httpx.HTTPError, ValueError) as e:
             raise PieceAway(f"Dispatch didn't answer: {e}") from e
         return case
+
+    # -- methods ---------------------------------------------------------------------------------------------
+    async def history(self, tags: list[str], since: str) -> dict[str, list[Reading]]:
+        """The readings of some tags, from Sigint: what each last said in every thousandth of the time, so that they line up."""
+        link = self.cfg.sigint
+        assert link.url is not None
+        try:
+            r = await self.links.client(link.url, link.token, link.timeout).get(
+                "/ops/history", params={"tag": tags, "since": since, "points": 1000})
+            if r.status_code in (400, 422):
+                raise ValueError(f"Sigint can't read that: {r.json().get('detail')}")
+            got = r.raise_for_status().json()
+        except httpx.HTTPError as e:
+            raise PieceAway(f"Sigint didn't answer: {e}") from e
+        if got.get("note"):
+            raise PieceAway(f"Sigint has no readings to give: {got['note']}")
+        return {t["tag"]: [Reading(at=d[0], value=d[3]) for d in t["drawn"]] for t in got["tags"]}
+
+    async def run_method(self, name: str, inputs: dict[str, Any]) -> Result:
+        """Run a calculation (:mod:`seer.methods`). Nothing is kept: a result counts once an answer rests on it."""
+        return await self.methods.run(name, inputs)
 
     # -- answers ---------------------------------------------------------------------------------------------
     async def ask(self, question: str, *, entities: list[str] | None = None, context: dict[str, Any] | None = None,

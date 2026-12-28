@@ -6,6 +6,11 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- Methods: calculations that Seer runs and a model may only pick and explain (areed145/relay#514). The first four are `decline` (Arps),
+  `against_curve` (such as a pump against its maker's curve), `remaining_life` and `failure_history` (Weibull and Crow-AMSAA). Each gives its
+  range, basis and inputs, or refuses and says what is missing. They read tags from Sigint with `sigint.url`. `GET /methods`,
+  `POST /methods/{name}`, the MCP tools `list_methods` and `run_method`, and `seer method`. An answer keeps the whole result in its
+  `steps`. A package adds more under the entry-point group `seer.methods`. No neighbor can be named `method` any more.
 - One project at a time (areed145/relay#555): `N` in the console picks one, or all, and a question or lesson about nothing in particular is part of the
   one shown. Answers, lessons and investigations have a `project`, found from what they are about; those there already are sorted when Seer starts.
   `GET /api/projects`, `project=` on their lists, `project` when asking or adding, and the MCP tool `list_projects`. `agents.answer.given`, `agents.lesson.added`

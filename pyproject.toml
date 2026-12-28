@@ -45,6 +45,8 @@ seer = "seer.cli:main"
 echo = "seer.providers:EchoProvider"
 anthropic = "seer.providers:AnthropicProvider"
 
+# So are calculations: a package names a seer.methods.Method in the group "seer.methods". Seer's own need no entry.
+
 [tool.hatch.metadata]
 allow-direct-references = true
 

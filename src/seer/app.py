@@ -60,6 +60,10 @@ class InvestigateIn(BaseModel):
 ORIGIN = Field(None, validation_alias=AliasChoices("origin", "source"), description="Where it came from, such as a case's id")
 
 
+class MethodIn(BaseModel):
+    inputs: dict[str, Any] = Field(description="As the method's own inputs say, in GET /methods/{name}")
+
+
 class LessonIn(BaseModel):
     title: str
     body: str
@@ -208,6 +212,28 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
     @app.get("/investigations/{investigation_id}", dependencies=g)
     async def investigation(investigation_id: str) -> dict[str, Any]:
         return dict(found(lambda: svc.investigation(investigation_id).model_dump(mode="json")))
+
+    @app.get("/methods", dependencies=g)
+    async def methods() -> list[dict[str, Any]]:
+        """The calculations Seer can run, without their inputs."""
+        return [{k: v for k, v in m.about().items() if k not in ("inputs", "examples")} for m in svc.methods.all()]
+
+    @app.get("/methods/{name}", dependencies=g)
+    async def method(name: str) -> dict[str, Any]:
+        """One method: the practice it follows, when it holds, its inputs as a JSON Schema, and a worked example."""
+        return dict(found(lambda: svc.methods.get(name).about()))
+
+    @app.post("/methods/{name}", dependencies=g)
+    async def run_method(name: str, body: MethodIn) -> dict[str, Any]:
+        """Run a method. One that can't answer says so in ``refused`` and ``says``. Nothing is kept, and no model is asked."""
+        try:
+            return (await svc.run_method(name, body.inputs)).model_dump(mode="json")
+        except LookupError as e:
+            raise HTTPException(404, str(e)) from e
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        except PieceAway as e:
+            raise HTTPException(502, str(e)) from e
 
     @app.get("/cases/{case_id}/lessons", dependencies=g)
     async def lessons_for(case_id: str, limit: int = Query(5, ge=1, le=50)) -> list[dict[str, Any]]:

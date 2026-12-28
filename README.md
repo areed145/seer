@@ -13,6 +13,8 @@ Conn), at two houses and in an oil and gas operations center alike. It grows out
   and searched by Seer.
 - **Answers** from a model given the lessons that bear on a question, citing them. Providers are plug-ins: Claude
   through the Anthropic SDK, or an offline `echo` that needs no model.
+- **Methods:** calculations such as a decline, a pump against its curve or a remaining life. Each is tested code that a model may
+  pick and explain, and never does itself.
 - **Agent steps in Dispatch:** Seer works the `agent:seer` queue, answers each task, and completes it with the answer.
 - **Events out:** lessons and answers are published on Relay as `agents.<site>.*`.
 - **An HTTP API, an MCP server, a command line and a terminal console, also in the browser and on a phone.**

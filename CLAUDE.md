@@ -47,6 +47,9 @@ is this one.
 - Model providers are plug-ins under the `seer.providers` entry-point group. The Anthropic provider uses the official
   SDK, `claude-opus-5-5` by default, adaptive thinking, an explicit effort, and server-side refusal fallbacks. Tests
   never call a real model.
+- Methods (`src/seer/methods/`) are pure, tested calculations, and plug-ins under the `seer.methods` entry-point group. A model
+  picks and explains one, and never does the math. One that can't answer refuses and says what is missing. What only one trade
+  needs goes in a package, not here.
 - Every change writes its event with `Outbox.record` in the same transaction; never publish directly.
 - Python 3.11+, fully typed (`mypy` strict), `ruff` clean, American English in code, docs and UI text.
 - Docs are MkDocs Material (`mkdocs build --strict` must pass), in the shared areed145 style. The console
