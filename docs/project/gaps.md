@@ -19,7 +19,7 @@ What Seer doesn't cover yet, and the questions still open. Gaps that span pieces
   ([relay#28](https://github.com/areed145/relay/issues/28)).
 - **What is known is about one thing at a time.** Nothing holds what is true of every thing of a kind, and a page stays behind when its thing is
   merged into another in Lattice ([relay#599](https://github.com/areed145/relay/issues/599)).
-- **Few methods.** There are four, and Fuzer has 69 ([relay#514](https://github.com/areed145/relay/issues/514)). A result can't raise an
+- **Few methods.** There are ten, and Fuzer has 69 ([relay#514](https://github.com/areed145/relay/issues/514)). A result can't raise an
   alarm, because Sigint can't watch it yet.
 - **Keyword search only.** No embeddings, and no readers for manuals and procedures
   ([relay#29](https://github.com/areed145/relay/issues/29)).

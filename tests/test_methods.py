@@ -19,7 +19,7 @@ from seer.bus import MemoryBus
 from seer.config import Config
 from seer.db import Database
 from seer.methods import Example, Inputs, Method, Refusal, Register, Series
-from seer.methods.builtin import BUILTIN
+from seer.methods.register import OWN
 from seer.methods.stats import chi_square, student_t, weibull
 from seer.neighbors import Neighbor
 from seer.providers import AnthropicProvider
@@ -49,7 +49,7 @@ def close(got: Any, want: Any) -> None:
         assert got == (pytest.approx(want, rel=1e-3) if isinstance(want, float | int) else want)
 
 
-@pytest.mark.parametrize("m", BUILTIN, ids=lambda m: m.name)
+@pytest.mark.parametrize("m", OWN, ids=lambda m: m.name)
 async def test_each_method_gives_its_worked_example(m: Method) -> None:
     assert m.examples
     for x in m.examples:
@@ -258,7 +258,7 @@ def test_the_api_lists_and_runs_them() -> None:
     cfg, svc = linked([])
     with TestClient(create_app(cfg, svc)) as c:
         names = [m["name"] for m in c.get("/methods").json()]
-        assert names == ["against_curve", "decline", "failure_history", "remaining_life"]
+        assert names == sorted(m.name for m in OWN) and "decline" in names
         one = c.get("/methods/decline").json()
         assert one["inputs"]["properties"]["rate"] and one["examples"] and "Arps" in one["standard"]
         assert c.post("/methods/against_curve", json={"inputs": PUMP}).json()["value"] == 230
@@ -324,6 +324,6 @@ async def test_another_package_can_bring_one_and_a_broken_one_is_left_out(monkey
     odd = SimpleNamespace(name="odd", value="pack:odd", load=lambda: "not a method")
     monkeypatch.setattr(register, "entry_points", lambda group: [entry, broken, odd] if group == "seer.methods" else [])
     reg = Register()
-    assert "choke" in [m.name for m in reg.all()] and len(reg.all()) == len(BUILTIN) + 1
+    assert "choke" in [m.name for m in reg.all()] and len(reg.all()) == len(OWN) + 1
     r = await reg.run("choke", {"a": series([1.0])})
     assert r.refused == "missing_input" and r.says == "No curve." and r.used["a"]["readings"] == 1

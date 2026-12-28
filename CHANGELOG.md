@@ -6,6 +6,8 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- Six more methods (areed145/relay#514): `against_baseline` (a fouled filter or cooler, or a house's energy, at the same conditions), `before_and_after`,
+  `against_peers`, `agreement` (two instruments), `replace_when` and `spares`. A method can take several series under one name, and each can be a tag.
 - What is known about a thing (areed145/relay#599): with `draft_knowledge`, Seer drafts a page for each thing from its lessons, its closed cases and
   what documents in Dossier (`dossier.url`) say, a person accepts or declines it, and answers cite it. A statement whose lesson or document changed is
   marked as in doubt until a person says it holds or accepts a change. Every version is kept. `/knowledge`, `/drafts/knowledge`, the tabs Known and

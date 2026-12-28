@@ -11,10 +11,13 @@ from typing import Any
 
 from .base import Inputs, Method, Reading, Refusal, Result, Series
 from .builtin import BUILTIN
+from .comparing import COMPARING
+from .keeping import KEEPING
 
 log = logging.getLogger("seer.methods")
 
 GROUP = "seer.methods"
+OWN = (*BUILTIN, *COMPARING, *KEEPING)
 History = Callable[[list[str], str], Awaitable[dict[str, list[Reading]]]]
 
 
@@ -41,7 +44,7 @@ class Register:
     def __init__(self, history: History | None = None, more: list[Method] | None = None) -> None:
         self.history = history
         self._all: dict[str, Method] = {}
-        for m in (*BUILTIN, *(installed() if more is None else more)):
+        for m in (*OWN, *(installed() if more is None else more)):
             if m.name in self._all:
                 log.warning("a second method called %s was left out", m.name)
                 continue
@@ -85,9 +88,21 @@ class Register:
         got = {since: await self.history(list(dict.fromkeys(tags)), since) for since, tags in wanted.items()}
         if none := sorted({t for since, tags in wanted.items() for t in tags if not got[since].get(t)}):
             raise Refusal("missing_input", f"Sigint has no readings of {', '.join(none)} in that time.")
-        filled = {k: Series(readings=got[s.since][s.tag]) for k, s in _series(inputs).items() if s.tag}
-        return inputs.model_copy(update=filled)
+
+        def read(v: Any) -> Any:
+            if isinstance(v, dict):
+                return {k: read(x) for k, x in v.items()}
+            return Series(readings=got[v.since][v.tag]) if isinstance(v, Series) and v.tag else v
+
+        return inputs.model_copy(update={k: read(getattr(inputs, k)) for k in type(inputs).model_fields})
 
 
 def _series(inputs: Inputs) -> dict[str, Series]:
-    return {k: v for k in type(inputs).model_fields if isinstance(v := getattr(inputs, k), Series)}
+    """Every series among the inputs, by its name. One of several under a name is ``name.key``."""
+    out: dict[str, Series] = {}
+    for k in type(inputs).model_fields:
+        v = getattr(inputs, k)
+        for name, x in ({f"{k}.{n}": x for n, x in v.items()} if isinstance(v, dict) else {k: v}).items():
+            if isinstance(x, Series):
+                out[name] = x
+    return out
