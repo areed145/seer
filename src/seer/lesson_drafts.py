@@ -318,10 +318,7 @@ class LessonDrafter:
 
     async def once(self) -> list[LessonDraft]:
         """Draft from the cases that closed since the last time, the first to close first."""
-        link = self.svc.cfg.dispatch
-        assert link.url
-        r = await self.svc.links.client(link.url, link.token, 10).get("/cases", params={"state": "closed", "limit": MOST})
-        rows = [c for c in r.raise_for_status().json() if self.due(c)]
+        rows = [c for c in await self.svc.projects.cases(self.cfg.projects, "closed", MOST) if self.due(c)]
         ids = {c["id"] for c in rows}
         self.failed = {i: n for i, n in self.failed.items() if i in ids or n >= TRIES}
         out = []

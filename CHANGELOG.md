@@ -6,6 +6,8 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- `investigate.projects` and `draft_lessons.projects` say whose cases Seer asks the model about by itself (#80), so that an
+  exercise's cases don't use up the homes' limit. Dispatch steps sent to Seer and `draft_knowledge` still count for every project.
 - A monthly limit on what the model may cost (#75). `spending.monthly` in the config, in dollars: before each request Seer sets aside the most it could cost, and
   doesn't send one that could go past the limit. Then questions get the lessons that apply, investigations keep their facts, and what Seer drafts by itself
   waits for the next month. `GET /api/info` and the console say what is spent and left, and an answer's `usage` has `usd`.
