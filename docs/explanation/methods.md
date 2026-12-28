@@ -53,7 +53,7 @@ when the failures don't clearly come from wear.
 
 ## What each project is offered
 
-One Seer can serve several projects, and an oil well's decline is no use in a house. A site's [setup](../reference/config.md) says which packages of methods
+One Seer can serve several projects, and an oil well's decline is no use in a house. A site's [setup](../reference/configuration.md) says which packages of methods
 a project gets, and which of Seer's own it leaves out. An answer or an investigation offers the model only the methods of the project it is about. When
 nobody can say which project that is, it offers what every project has. Seer doesn't know which trade a method belongs to: that is in the setup.
 
