@@ -24,6 +24,7 @@ machine's port in the config), with `SEER_TOKEN` as its token. It needs the `tui
 | `draft-process PROCESS TEXT` | Turn a sentence into a [draft change to a process](../explanation/drafts.md#how-cases-are-worked) in Dispatch, and print its steps |
 | `investigate CASE` | [Look into a case](../explanation/investigations.md) in Dispatch, by its id, and print the causes and the evidence |
 | `lesson TITLE BODY` | Remember a lesson. `-t TAG` and `-e ENTITY`, each as often as needed |
+| `options CASE` | [Compare the options](../explanation/options.md) at the open step of a case in Dispatch by what each costs. `--json` prints all of it, with what went in |
 | `method [NAME] [FILE] [--project P]` | List the [calculations](../explanation/methods.md), show what one takes, or run it on a JSON file of its inputs (`-` for standard input). `--project` keeps to those that a project is offered. `--json` prints the whole result. It ends with 1 when the method can't answer |
 | `worker` | Only work Dispatch tasks sent to `agent:<name>` |
 | `demo` | Three lessons and a question, in memory, with no model |

@@ -27,6 +27,7 @@ flowchart LR
 | `agreement` | Whether two instruments on the same thing agree, and whether they drift apart | Two meters on one line |
 | `replace_when` | How often to replace something that wears out, by what a planned and an unplanned replacement cost | Belts, batteries |
 | `spares` | How many spares to keep while a new one takes its time to come | Igniters, valves |
+| `compare_options` | What each way to respond is expected to cost, with what is lost until it works, and the loss at which another is cheaper | [The options on a case](options.md) |
 
 `GET /methods` lists them with the practice each follows, when it holds and what it needs. None knows what it is about: what only
 an oilfield or an airport needs is [a package of its own](../how-to/add-a-method.md).

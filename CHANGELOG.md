@@ -6,6 +6,9 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- The options on a case, compared by what each costs (areed145/relay#635): the method `compare_options`, and `GET /cases/{id}/options`, the MCP tool
+  `options_for_case` and `seer options`, which put a case's loss and its step's estimates from Dispatch through it. No model is asked. It needs a Dispatch whose
+  steps have `estimates`.
 - Each project is offered only its own methods and the general ones (#73). `methods` in the config says which installed packages a project uses and which of
   Seer's own it leaves out. `GET /methods`, `POST /methods/{name}`, `list_methods`, `run_method` and `seer method` take a project.
 - Six more methods (areed145/relay#514): `against_baseline` (a fouled filter or cooler, or a house's energy, at the same conditions), `before_and_after`,

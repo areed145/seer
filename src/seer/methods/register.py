@@ -12,13 +12,14 @@ from typing import Any
 
 from .base import Inputs, Method, Reading, Refusal, Result, Series
 from .builtin import BUILTIN
+from .choosing import CHOOSING
 from .comparing import COMPARING
 from .keeping import KEEPING
 
 log = logging.getLogger("seer.methods")
 
 GROUP = "seer.methods"
-OWN = (*BUILTIN, *COMPARING, *KEEPING)
+OWN = (*BUILTIN, *CHOOSING, *COMPARING, *KEEPING)
 History = Callable[[list[str], str], Awaitable[dict[str, list[Reading]]]]
 
 

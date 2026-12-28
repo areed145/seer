@@ -86,6 +86,12 @@ def build_server(svc: SeerService) -> Any:
         return [x.model_dump(mode="json") for x in await svc.lessons_for(case_id, limit)]
 
     @mcp.tool
+    async def options_for_case(case_id: str) -> dict[str, Any]:
+        """What each option at the open step of a Dispatch case is expected to cost, with what is lost until it works, from the
+        site's own estimates. It counts money only, and a person decides."""
+        return (await svc.options_for(case_id)).model_dump(mode="json")
+
+    @mcp.tool
     async def draft_lesson(case_id: str) -> dict[str, Any]:
         """Draft what a closed Dispatch case taught, each part with its evidence. It counts in no answer until a person
         accepts it, which no agent can. state is nothing when there is no lesson in the case."""

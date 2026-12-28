@@ -28,6 +28,7 @@ from .lesson_drafts import LessonDrafter, LessonDrafts
 from .methods import Reading, Register, Result
 from .models import AlarmDraft, Answer, Evidence, Investigation, Lesson, ProcessDraft, RecalledLesson
 from .neighbors import Toolbox
+from .options import Comparison, compare
 from .pages import KNOWN, PageKeeper, Pages
 from .process_drafts import ProcessDrafter
 from .providers import Filled, Provider, build_provider, fill
@@ -163,6 +164,10 @@ class SeerService:
         return await recall(self.knowledge, self.links, case["title"], entities, limit,
                             root=context_root(data), alarm=context_alarm(data), not_from=case["id"], strict=True,
                             since=began(data, case.get("opened")), ours=await self.projects.lessons_of(entities, case_id))
+
+    async def options_for(self, case_id: str) -> Comparison:
+        """What each option at a case's open step is expected to cost (:mod:`seer.options`), without asking the model."""
+        return await compare(await self.case(case_id), self.methods)
 
     async def case(self, case_id: str) -> dict[str, Any]:
         """A case, from Dispatch."""
