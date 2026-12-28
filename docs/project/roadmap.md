@@ -20,7 +20,7 @@ labeled `seer`. The [Ops OS roadmap](https://areed145.github.io/relay/ops-os/roa
 | HTTP API, MCP server, CLI | Built, tested |
 | [Terminal console](../reference/console.md), in a shell and in the browser | Built, tested |
 | Tools over the other pieces: a tool loop over their MCP servers (`neighbors:`), Helm requests gated on approval | Built, tested against in-process MCP servers and a scripted model |
-| Running at the houses | Runs at the lake house, at [the version of December 22](https://github.com/areed145/seer/commit/c3642f2), with the `echo` provider and no model. Looking into each case isn't installed there: it comes after control from Conn works ([relay#19](https://github.com/areed145/relay/issues/19)) |
+| Running at the houses | Runs at the lake house with the `echo` provider and no model, so it lists lessons and can't draft or look into a case. [Where each piece stands](https://areed145.github.io/relay/ops-os/roadmap/#where-each-piece-stands) has what is on there |
 
 ## Next steps
 
@@ -37,4 +37,5 @@ labeled `seer`. The [Ops OS roadmap](https://areed145.github.io/relay/ops-os/roa
 5. **Evals** ([relay#30](https://github.com/areed145/relay/issues/30)): port Fuzer's assistant evals so a provider or
    prompt change is measured before it ships.
 6. **Run at home** ([relay#31](https://github.com/areed145/relay/issues/31)): Seer runs on the lake NUC beside
-   Dispatch. What is left is working a `diagnose` step on Sigint alert cases.
+   Dispatch. What is left is a model, with a limit on what it costs ([#75](https://github.com/areed145/seer/issues/75)), and then working a
+   `diagnose` step on Sigint alert cases.

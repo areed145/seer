@@ -42,6 +42,7 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Changed
 
+- The roadmap page leaves what runs at the lake to Relay's roadmap, which keeps it for every piece (areed145/relay#653).
 - Where a lesson came from is its `origin`, no longer its `source`, which on a message is who sent it (#43). A store is brought up to date
   when Seer starts. Callers may still send `source`, and lessons and `agents.lesson.added` have both for now. That kind has a version 2:
   register `examples/kinds/agents.yaml` at the hub before Seer sends it.
