@@ -86,8 +86,13 @@ class SeerService:
             model.spending = Spending(self.db, self.cfg.spending)
             if self.cfg.spending and model.most(0) is None:
                 raise ValueError(f"spending.monthly needs the price of {model.model}: add it to spending.prices")
+            if self.cfg.spending and model.most(0) > self.cfg.spending.monthly * 1e6:
+                raise ValueError(f"spending.monthly is less than one question may cost, ${model.most(0) / 1e6:.2f}. "
+                                 "Raise it, or lower provider.max_tokens")  # fmt: skip
             if not self.cfg.spending:
                 log.warning("nothing limits what the model may cost: set spending.monthly")
+            if model.most(0) is None:
+                log.warning("the price of %s isn't known, so its cost isn't counted: add it to spending.prices", model.model)
         elif self.cfg.spending and not isinstance(model, EchoProvider):
             raise ValueError(f"the provider {model.name} doesn't count what it spends, so spending.monthly can't hold")
 
@@ -125,6 +130,8 @@ class SeerService:
         self.outbox.start()
 
     async def stop(self) -> None:
+        if spending := getattr(self.provider, "spending", None):
+            spending.stopping = True
         for t in self._tasks:
             t.cancel()
         for t in self._tasks:

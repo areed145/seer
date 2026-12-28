@@ -54,7 +54,8 @@ neighbors:                               # MCP servers Seer reads while it answe
 | `monthly` | The most dollars in a calendar month, in UTC. A request that could go past it isn't sent. Without the section, what the model costs is counted and not limited |
 | `prices` | Prices by model, for one Seer doesn't know or whose price changed, in dollars for a million tokens: `{claude-sonnet-5-6: {input: 2, output: 10, cache_read: 0.1}}` |
 
-With `monthly`, Seer doesn't start on a model whose price it doesn't know, or on a provider that doesn't count what it spends.
+With `monthly`, Seer doesn't start on a model whose price it doesn't know, on a provider that doesn't count what it spends, or when one question may cost more.
+`provider.max_tokens` can be 21000 at most.
 
 `methods` says which [calculations](../explanation/methods.md#what-each-project-is-offered) each project is offered. `packages` are installed packages whose methods it
 gets, and `without` those of Seer's own that make no sense there. A project that isn't named has Seer's own. Leave `methods` out and every project is offered

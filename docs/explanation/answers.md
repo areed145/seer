@@ -51,9 +51,10 @@ Before a request goes out, Seer sets aside the most it could cost: every byte of
 When the answer comes, what it did cost takes the place of the most, by the model that ran and the kind of token.
 
 - **No answer came.** A request that timed out, was given up on or met a server error keeps the most, because nobody can say whether it was charged for. After three
-  of those in an hour Seer stops asking until the hour is over, so that a bad day at the provider doesn't use up the month.
+  of those in an hour, or five in a day, Seer waits until the first is that long ago, so that a bad day at the provider doesn't use up the month. One that never
+  reached the provider costs nothing.
 - **Several at once, or a restart.** The sum is in Seer's database, and each request is written there before it is sent.
-- **A price that isn't known.** Seer has the prices of the current Claude models. With a limit, it doesn't start on a model whose price it doesn't know until
+- **A price that isn't known.** Seer has the prices of the current Claude Sonnet, Opus and Haiku models. With a limit, it doesn't start on a model whose price it doesn't know until
   `spending.prices` gives it.
 
 Because Seer sets aside the most, it stops a little early: with Sonnet and the default `max_tokens`, when about 40 cents are left.
@@ -67,7 +68,9 @@ When the limit is reached, until the first of the next month in UTC:
 | Drafts of lessons and knowledge that Seer makes by itself | Wait. A case that closed longer ago than `draft_lessons.within` is then left alone |
 | A draft that a person asks for | Is refused, and says why |
 
-`GET /api/info` and the console say what the month has cost and what is left, and each answer's `usage.usd` what it cost. Seer's prices are Anthropic's list prices, without tax.
+`GET /api/info` and the console say what the month has cost and what is left, and each answer's `usage.usd` what it cost. Seer's prices are Anthropic's
+list prices, without tax. Haiku counts at its price for long prompts, and a declined request always counts, though not every one is charged for. A request under way as
+the month turns counts in both months.
 
 ## One project at a time
 

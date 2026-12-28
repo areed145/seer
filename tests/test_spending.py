@@ -6,10 +6,11 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import httpx2
 import pytest
 from anthropic import AsyncAnthropic
@@ -18,6 +19,7 @@ from fastapi.testclient import TestClient
 from seer import providers, spending
 from seer.app import create_app
 from seer.bus import MemoryBus
+from seer.config import Price, SpendingConfig
 from seer.console import attention
 from seer.db import Database
 from seer.neighbors import Toolbox
@@ -51,6 +53,8 @@ class Api:
             return "no prefill"
         if b["output_config"]["effort"] not in ("low", "medium", "high", "xhigh", "max"):
             return "no such effort"
+        if b.get("inference_geo") != "global":
+            return "a workspace of its own could send this one elsewhere, for a tenth more"
         return ""
 
     async def __call__(self, req: httpx2.Request) -> httpx2.Response:
@@ -234,11 +238,12 @@ def says(status: int, message: str = "no") -> Callable[[httpx2.Request], httpx2.
                                        headers={"retry-after": "0"})  # fmt: skip
 
 
-async def test_one_that_never_left_costs_nothing() -> None:
+async def test_one_that_never_left_costs_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(providers, "_wait", lambda e, tried: 0.0)
     api = Api()
     s = service(api)
     for fail in (down(httpx2.ConnectError), down(httpx2.ConnectTimeout), says(400), says(401)):
-        api.answers = [fail]
+        api.answers = [fail] * 3
         with pytest.raises(CannotFill, match="can't be reached"):
             await s.fill("Say yes", "Is it?", FORM)
         assert money(s)["spent"] == 0
@@ -256,8 +261,55 @@ async def test_one_without_an_answer_counts_as_the_most_and_three_stop_seer_for_
     assert not s.may_ask()
     with pytest.raises(SpendingLimit, match="left 3 questions without an answer"):
         await s.fill("Say yes", "Is it?", FORM)
-    s.db.execute("UPDATE seer_spending SET at = '2020-01-01T00:00:00.000+00:00'")
-    assert s.may_ask()
+    for hours, may in ((2, True), (30, True)):
+        s.db.execute("UPDATE seer_spending SET at = ?", (spending.iso(spending.now() - timedelta(hours=hours)),))
+        assert s.may_ask() is may
+        api.answers = [says(500)] * 2
+        for _ in range(2):
+            with pytest.raises(CannotFill, match="can't be reached"):
+                await s.fill("Say yes", "Is it?", FORM)
+        # Two now with three two hours ago make five in a day; with three yesterday they don't.
+        assert s.may_ask() is (hours == 30)
+        s.db.execute("DELETE FROM seer_spending WHERE id IN (SELECT id FROM seer_spending ORDER BY at DESC LIMIT 2)")
+
+
+async def test_a_blip_is_tried_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(providers, "_wait", lambda e, tried: 0.0)
+    api = Api()
+    s = service(api)
+    api.answers = [down(httpx2.ConnectError)] * 2
+    assert (await s.fill("Say yes", "Is it?", FORM)).data == {"ok": "yes"}
+    assert money(s)["spent"] == pytest.approx(api.bill / 1e6, abs=0.001)
+
+
+async def test_stopping_seer_is_not_the_models_silence() -> None:
+    s = service(Api())
+    for _ in range(3):
+        i = s.provider.spending.ask("claude-sonnet-5-6", 100_000)  # type: ignore[attr-defined]
+        s.provider.spending.stopping = True  # type: ignore[attr-defined]
+        s.provider.spending.unanswered(i)  # type: ignore[attr-defined]
+    assert s.may_ask() and money(s)["spent"] == 0.3
+
+
+async def test_one_under_way_as_the_month_turns_counts_in_both(monkeypatch: pytest.MonkeyPatch) -> None:
+    s = Spending(Database("memory"), SpendingConfig(monthly=1))
+    end, start = datetime(2027, 1, 31, 23, 59, 50, tzinfo=UTC), datetime(2027, 2, 1, 0, 0, 5, tzinfo=UTC)
+    monkeypatch.setattr(spending, "now", lambda: end)
+    i = s.ask("claude-sonnet-5-6", 600_000)
+    monkeypatch.setattr(spending, "now", lambda: start)
+    with pytest.raises(SpendingLimit):
+        s.ask("claude-sonnet-5-6", 600_000)
+    s.answered(i, [Tokens("claude-sonnet-5-6", 0, 50_000)])
+    assert s.spent(end) == s.spent(start) == 500_000
+
+
+async def test_what_had_no_price_is_counted_once_it_has() -> None:
+    db = Database("memory")
+    s = Spending(db)
+    s.answered(s.ask("claude-nova-9", None), [Tokens("claude-nova-9", 1_000_000, 0)])
+    assert s.spent() == 0
+    price = Price(input=3, output=15, cache_read=0.3)
+    assert Spending(db, SpendingConfig(monthly=9, prices={"claude-nova-9": price})).spent() == 3_000_000
 
 
 async def test_one_that_was_given_up_on_counts_as_the_most() -> None:
@@ -309,6 +361,34 @@ async def test_what_seer_drafts_by_itself_waits(monkeypatch: pytest.MonkeyPatch)
     assert not s.may_ask() and drafter.left() == 0 and keeper.left() == 0
 
 
+async def test_a_draft_that_no_longer_fits_is_not_the_cases_fault(monkeypatch: pytest.MonkeyPatch) -> None:
+    from seer.lesson_drafts import LessonDrafter
+    from seer.pages import PageKeeper
+
+    s = service(Api(), 2, dispatch={"url": "http://dispatch"}, draft_lessons={}, draft_knowledge={})
+    for n in range(3):
+        s.add_lesson(f"Lesson {n}", "Look at it.", entities=[f"ent_{n}"])
+    asked: list[str] = []
+
+    async def full(what: str, *, asked_by: str) -> Any:
+        asked.append(what)
+        raise SpendingLimit("no room")
+
+    monkeypatch.setattr(s.lesson_drafts, "draft", full)
+    monkeypatch.setattr(s.pages, "draft", full)
+    at = spending.iso(spending.now())
+    closed = [{"id": f"case_{n}", "state": "closed", "priority": "high", "closed": at} for n in range(3)]
+    answers = httpx.MockTransport(lambda r: httpx.Response(200, json=closed))
+    dispatch = httpx.AsyncClient(base_url="http://dispatch", transport=answers)
+    monkeypatch.setattr(s.links, "client", lambda *a: dispatch)
+    drafter, keeper = LessonDrafter(s), PageKeeper(s)
+    assert await drafter.once() == [] and asked == ["case_0"] and not drafter.failed and drafter.left() == 0
+    drafter.after = spending.now()
+    assert drafter.left() == 6
+    asked.clear()
+    assert await keeper.once() == [] and len(asked) == 1 and not keeper.failed
+
+
 async def test_it_shows() -> None:
     api = Api()
     s = service(api, 1)
@@ -333,6 +413,10 @@ def test_a_limit_that_cannot_hold_does_not_start() -> None:
     with pytest.raises(ValueError, match="needs the price of claude-nova-9"):
         start(provider={"type": "anthropic", "model": "claude-nova-9"})
     assert start(provider={"type": "echo"}).may_ask()
+    with pytest.raises(ValueError, match="21000 at most"):
+        start(provider=SONNET | {"max_tokens": 32000})
+    with pytest.raises(ValueError, match="less than one question may cost"):
+        SeerService(config(provider=SONNET, spending={"monthly": 0.3}), Database("memory"), MemoryBus("seer", "lake"))
 
     class Other:
         name = "other"

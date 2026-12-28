@@ -26,7 +26,7 @@ from .db import dumps, iso, loads, now
 from .investigate import table, tidy, when
 from .lesson_drafts import DecidedError, is_person
 from .models import Change, Evidence, KnowledgeDraft, KnowledgePage, Statement
-from .providers import CannotFill
+from .providers import CannotFill, SpendingLimit
 from .settings import parse_duration
 
 if TYPE_CHECKING:
@@ -538,6 +538,8 @@ class PageKeeper:
                 out.append(await pages.draft(e, asked_by=self.svc.me))
             except DecidedError:
                 continue
+            except SpendingLimit:  # the pages are still looked over
+                left = 0
             except Exception as err:  # one thing must not keep Seer from the others
                 self.failed[e, mark] = self.failed.get((e, mark), 0) + 1
                 said = "the model took too long" if isinstance(err, TimeoutError) else str(err)

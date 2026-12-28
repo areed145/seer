@@ -18,7 +18,7 @@ from typing import Any
 from relay import new_id
 
 from .config import Price, SpendingConfig
-from .db import Database, dumps, iso, now
+from .db import Database, dumps, iso, loads, now
 from .providers import SpendingLimit
 
 log = logging.getLogger("seer.spending")
@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS seer_spending (
   micros BIGINT NOT NULL,
   state  TEXT NOT NULL,
   tokens TEXT,
-  at     TEXT NOT NULL
+  at     TEXT NOT NULL,
+  ended  TEXT
 );
 CREATE INDEX IF NOT EXISTS seer_spending_month ON seer_spending (month)
 """
@@ -49,7 +50,7 @@ PRICES = {
 }
 CACHE_WRITE = 1.25  # times the price of input, for the five minutes that Seer keeps a prompt
 UNSEEN = 2000  # tokens that the API adds to a request: how to use tools, how to fill in a form
-SILENT, SILENT_FOR = 3, timedelta(hours=1)  # requests without an answer, before Seer stops asking for a while
+SILENT = ((3, timedelta(hours=1), "hour"), (5, timedelta(days=1), "day"))  # requests without an answer before Seer waits
 
 
 @dataclass
@@ -87,7 +88,16 @@ class Spending:
         self.db = db
         self.limit = None if cfg is None else math.floor(cfg.monthly * 1e6)
         self.prices = PRICES | (cfg.prices if cfg else {})
+        self.stopping = False  # Seer itself gives up on what it asked, which says nothing of the model
         db.script(DDL)
+        self._price_again()
+
+    def _price_again(self) -> None:
+        """Count what was asked while a price wasn't known, now that it may be."""
+        for r in self.db.query("SELECT id, tokens FROM seer_spending WHERE micros = 0 AND state = 'answered'"):
+            costs = [self._cost(Tokens(**t)) for t in loads(r["tokens"])]
+            if None not in costs:
+                self.db.execute("UPDATE seer_spending SET micros = ? WHERE id = ?", (sum(c for c in costs if c), r["id"]))
 
     # -- what a request costs --------------------------------------------------------------------------------
     def _cost(self, t: Tokens) -> int | None:
@@ -104,8 +114,11 @@ class Spending:
 
     # -- keeping count ---------------------------------------------------------------------------------------
     def spent(self, t: datetime | None = None) -> int:
-        month = (t or now()).astimezone(UTC).strftime("%Y-%m")
-        row = self.db.one("SELECT CAST(COALESCE(SUM(micros), 0) AS BIGINT) AS n FROM seer_spending WHERE month = ?", (month,))
+        """This month's sum. A request under way as the month turns counts in both: which one it is charged to isn't known."""
+        t = (t or now()).astimezone(UTC)
+        month = t.strftime("%Y-%m")
+        row = self.db.one("SELECT CAST(COALESCE(SUM(micros), 0) AS BIGINT) AS n FROM seer_spending WHERE month = ? OR ended = ? "
+                          "OR (state = 'asked' AND at >= ?)", (month, month, iso(t - timedelta(hours=1))))  # fmt: skip
         return int(row["n"]) if row else 0
 
     def ask(self, model: str, most: int | None) -> str:
@@ -129,8 +142,9 @@ class Spending:
         """Write down what a request did cost, in dollars. With a price that isn't known, the most stays."""
         costs = [self._cost(t) for t in tokens]
         cost = None if None in costs else sum(c for c in costs if c is not None)
-        self.db.execute("UPDATE seer_spending SET micros = COALESCE(?, micros), state = 'answered', tokens = ? WHERE id = ?",
-                        (cost, dumps([vars(t) for t in tokens]), i))  # fmt: skip
+        self.db.execute("UPDATE seer_spending SET micros = COALESCE(?, micros), state = 'answered', tokens = ?, ended = ? "
+                        "WHERE id = ?",
+                        (cost, dumps([vars(t) for t in tokens]), now().strftime("%Y-%m"), i))  # fmt: skip
         return None if cost is None else dollars(cost)
 
     def not_sent(self, i: str) -> None:
@@ -139,7 +153,8 @@ class Spending:
 
     def unanswered(self, i: str) -> None:
         """No answer came, so nobody can say what it cost: the most stays."""
-        self.db.execute("UPDATE seer_spending SET state = 'unanswered' WHERE id = ?", (i,))
+        state = "stopped" if self.stopping else "unanswered"
+        self.db.execute("UPDATE seer_spending SET state = ?, ended = ? WHERE id = ?", (state, now().strftime("%Y-%m"), i))
 
     # -- saying so -------------------------------------------------------------------------------------------
     def closed(self, t: datetime, more: int = 0) -> str:
@@ -150,11 +165,12 @@ class Spending:
             back = next_month(t)
             return (f"the model may cost ${self.limit / 1e6:,.2f} a month, and another question could go over that. "
                     f"Seer asks it again from {back:%B} {back.day}")  # fmt: skip
-        since = iso(t - SILENT_FOR)
-        row = self.db.one("SELECT COUNT(*) AS n FROM seer_spending WHERE state = 'unanswered' AND at >= ?", (since,))
-        if row and row["n"] >= SILENT:
-            return (f"the model left {SILENT} questions without an answer in the last hour, and each may have cost money. "
-                    "Seer waits before it asks again")  # fmt: skip
+        for most, span, name in SILENT:
+            sql = "SELECT COUNT(*) AS n FROM seer_spending WHERE state = 'unanswered' AND at >= ?"
+            row = self.db.one(sql, (iso(t - span),))
+            if row and row["n"] >= most:
+                return (f"the model left {most} questions without an answer in the last {name}, and each may have cost money. "
+                        "Seer waits before it asks again")  # fmt: skip
         return ""
 
     def info(self, least: int = 0) -> dict[str, Any]:

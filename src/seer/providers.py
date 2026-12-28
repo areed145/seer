@@ -20,7 +20,8 @@ if TYPE_CHECKING:
     from .neighbors import Toolbox
     from .spending import Spending
 
-RETRIES = 2  # of a request that the model was too busy for
+RETRIES = 2  # of a request that the model was too busy for, or that never reached it
+LONGEST = 21_000  # tokens in an answer: for more, the SDK wants it streamed
 
 SYSTEM = """You are Seer, the reasoning layer of an operations center that runs equipment at homes and industrial
 sites. You answer questions from the people and services that run it. You are given lessons that were learned
@@ -155,6 +156,8 @@ class AnthropicProvider:
 
     def __init__(self, model: str = "claude-opus-5-5", effort: str = "high", max_tokens: int = 16000,
                  fallbacks: bool = True, max_steps: int = 12, client: Any = None) -> None:
+        if max_tokens > LONGEST:
+            raise ValueError(f"provider.max_tokens can be {LONGEST} at most")
         self.spending: Spending | None = None  # Seer sets it, and then every request is counted
         self.model = model
         self.effort = effort
@@ -181,11 +184,12 @@ class AnthropicProvider:
 
     async def _send(self, kw: dict[str, Any], usage: dict[str, Any]) -> Any:
         """Every request to the model goes through here, to be counted and held to the limit. Adds what it used to ``usage``."""
-        from anthropic import APIConnectionError, APIError, APIStatusError
+        from anthropic import AnthropicError, APIConnectionError, APIError, APIStatusError
 
         from .spending import used
 
         client, tried = self._get_client(), 0
+        kw = kw | {"inference_geo": "global"}  # a workspace can choose another by itself, at a higher price
         while True:
             # Thinking comes back sealed, and is read again at its full length.
             size = len(dumps(kw).encode()) + usage["output_tokens"]
@@ -201,9 +205,15 @@ class AnthropicProvider:
                 wait = _wait(e, tried)
             except APIConnectionError as e:
                 sent = type(e.__cause__).__name__ not in ("ConnectError", "ConnectTimeout", "PoolTimeout", "ProxyError")
-                raise CannotFill(f"the model can't be reached: {e.message}") from e
+                if sent or tried >= RETRIES:
+                    raise CannotFill(f"the model can't be reached: {e.message}") from e
+                tried += 1
+                wait = _wait(e, tried)
             except APIError as e:
                 raise CannotFill(f"the model can't be reached: {e.message}") from e
+            except AnthropicError as e:  # a sign-in that ran out, for one
+                sent = False
+                raise CannotFill(f"the model can't be asked: {e}") from e
             except TypeError as e:  # what the SDK raises without a key or a sign-in
                 sent = False
                 if "authentication" not in str(e):
