@@ -57,4 +57,4 @@ for that (`relay_api.url`), or else Sigint (`sigint.url`). With none of the thre
 
 An answer, an investigation and the lessons shown on a case get only their own project's lessons, neither cited nor listed as ones that may not apply. The one exception is a
 lesson about a thing that the question itself names. While a piece is away and nobody can say which project a question is part of, only those that name
-its things are picked. With one project, nothing is left out.
+its things are picked. An investigation's other open cases and earlier commands are its own project's too. With one project, nothing is left out.
