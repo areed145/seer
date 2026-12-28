@@ -22,7 +22,7 @@ def quantile(xs: Sequence[float], q: float) -> float:
     return s[i] + (at - i) * (s[min(i + 1, len(s) - 1)] - s[i])
 
 
-def _solve(f: Callable[[float], float], want: float) -> float:
+def _rising(f: Callable[[float], float], want: float) -> float:
     """Where a rising function of a positive number reaches ``want``."""
     low, high = 0.0, 1.0
     while f(high) < want:
@@ -45,7 +45,7 @@ def student_t(dof: int, level: float = LEVEL) -> float:
             term *= c * ((2 * k + 2) / (2 * k + 3) if dof % 2 else (2 * k + 1) / (2 * k + 2))
         return 2 / math.pi * (angle + math.sin(angle) * total) if dof % 2 else math.sin(angle) * total
 
-    return _solve(within, level)
+    return _rising(within, level)
 
 
 def chi_square(pairs: int, p: float) -> float:
@@ -57,7 +57,7 @@ def chi_square(pairs: int, p: float) -> float:
             return 0.0
         return 1 - sum(math.exp(i * math.log(half) - half - math.lgamma(i + 1)) for i in range(pairs))
 
-    return _solve(below, p)
+    return _rising(below, p)
 
 
 @dataclass(frozen=True)
@@ -100,3 +100,21 @@ def weibull_shape_range(shape: float, n: int, level: float = LEVEL, draws: int =
     rng = random.Random(n)
     ratios = [weibull([rng.expovariate(1.0) for _ in range(n)])[0] for _ in range(draws)]
     return shape / quantile(ratios, 0.5 + level / 2), shape / quantile(ratios, 0.5 - level / 2)
+
+
+def solve(rows: Sequence[Sequence[float]], ys: Sequence[float]) -> list[float] | None:
+    """Least squares over several columns, by the normal equations. None when the columns can't be told apart."""
+    n = len(rows[0])
+    a = [
+        [sum(r[i] * r[j] for r in rows) for j in range(n)] + [sum(r[i] * y for r, y in zip(rows, ys, strict=True))]
+        for i in range(n)
+    ]
+    size = [a[i][i] for i in range(n)]
+    for i in range(n):
+        if a[i][i] <= 1e-6 * size[i]:  # what is left of a column once the ones before it are taken out
+            return None
+        for j in range(n):
+            if j != i:
+                f = a[j][i] / a[i][i]
+                a[j] = [x - f * y for x, y in zip(a[j], a[i], strict=True)]
+    return [a[i][n] / a[i][i] for i in range(n)]

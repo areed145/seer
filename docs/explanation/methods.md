@@ -21,6 +21,12 @@ flowchart LR
 | `against_curve` | How far a machine runs off its maker's curve, at the same x | A pump's head at its flow |
 | `remaining_life` | When a worsening condition reaches its limit, and whether that is before the next planned stop | Vibration, a filter's pressure drop, a wall's thickness |
 | `failure_history` | How often things of a kind fail, whether that is changing, and whether they wear out | Gate bridges, a house's sump pumps |
+| `against_baseline` | How far something runs off how it ran while clean, at the same conditions | A filter's pressure drop at its flow, a house's heating at the outdoor temperature |
+| `before_and_after` | Whether something changed when a change was made, or whether that can be chance | Energy use around a new setting, a pump around its repair |
+| `against_peers` | Which of several alike is out of line with the others | One gate's cooling unit among twenty |
+| `agreement` | Whether two instruments on the same thing agree, and whether they drift apart | Two meters on one line |
+| `replace_when` | How often to replace something that wears out, by what a planned and an unplanned replacement cost | Belts, batteries |
+| `spares` | How many spares to keep while a new one takes its time to come | Igniters, valves |
 
 `GET /methods` lists them with the practice each follows, when it holds and what it needs. None knows what it is about: what only
 an oilfield or an airport needs is [a package of its own](../how-to/add-a-method.md).
@@ -35,11 +41,21 @@ an oilfield or an airport needs is [a package of its own](../how-to/add-a-method
 - **It has a worked example** whose answer is known without the code. The tests check each one.
 - **It keeps and changes nothing.** The result is kept on the answer that rests on it, in `steps`.
 
+## Comparisons go by days
+
+`against_baseline`, `before_and_after` and `agreement` compare days, not readings, because a thousand readings of one warm afternoon say one
+thing. Days that follow each other are often alike too, as weather is, so they count for less. That keeps chance from looking like a
+finding, but not fully: where each day is much like the one before, more than one in ten of these flags can still be chance. Compare
+longer times then, or name what moves it as a driver.
+
+They show that something is different, not why. `failure_history` gives the shape and life that `replace_when` takes, and that one refuses
+when the failures don't clearly come from wear.
+
 ## Where the inputs come from
 
 Seer keeps the method, and the inputs stay with their owners. A series is either `readings`, or a `tag` that Seer reads from Sigint
 (`sigint.url`), at most 31 days back: then no model copies numbers. Sigint thins a long series, so Seer takes what each tag last
-said in every thousandth of the time. Limits, curves and dates are given by whoever asks, or found by the model in the other pieces.
+said in every thousandth of the time. A baseline from longer ago has to be given as readings. Limits, curves and dates are given by whoever asks, or found by the model in the other pieces.
 
 ## Sigint or Seer
 
