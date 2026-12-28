@@ -147,8 +147,8 @@ def compare_options(x: CompareIn) -> dict[str, Any]:
 
 def _where(lo: float, hi: float | None, unit: str) -> str:
     if hi is None:
-        return f"above {_short(lo)}{unit}"
-    return f"between {_short(lo)} and {_short(hi)}{unit}" if lo else f"below {_short(hi)}{unit}"
+        return f"above a loss of {_short(lo)}{unit}"
+    return f"between losses of {_short(lo)} and {_short(hi)}{unit}" if lo else f"below a loss of {_short(hi)}{unit}"
 
 
 CHOOSING = (

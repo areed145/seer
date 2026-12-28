@@ -44,7 +44,7 @@ async def test_what_may_follow_counts_by_its_chance() -> None:
 async def test_it_says_at_which_loss_another_option_is_cheaper() -> None:
     r = await compared(losing=400)
     turn = r.detail["holds_from"]
-    assert r.detail["holds_to"] is None and f"That holds above {turn:.2g}" in r.says
+    assert r.detail["holds_to"] is None and f"That holds above a loss of {turn:.2g}" in r.says
     assert (await compared(losing=turn * 0.7)).detail["cheapest"] == WAIT
     assert (await compared(losing=turn * 1.4)).detail["cheapest"] == START
     near = await compared(losing=turn)
