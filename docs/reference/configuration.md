@@ -25,6 +25,8 @@ helm: {url: "http://helm.local:8102", token: "${SEER_HELM_TOKEN}"}              
 relay_api: {url: "http://relay.local:8096", token: "${RELAY_TOKEN}"}             # optional: mode changes, settings and last values, and without dispatch which projects are exercises
 investigate: {priority: normal, look_back: 24h, within: 1h, hourly: 12}          # look into each new case; off without it
 draft_lessons: {priority: normal, within: 24h, hourly: 6}                        # draft a lesson from each closed case; off without it
+dossier: {url: "http://dossier.lan:8106", token: "${DOSSIER_TOKEN}"}             # what documents say about a thing, for its page
+draft_knowledge: {every: 1h, hourly: 4}                                         # draft what is known about a thing; off without it
 neighbors:                               # MCP servers Seer reads while it answers; see Tools over the other pieces
   - {name: dispatch, url: "http://dispatch.local:8101/mcp", tools: [list_processes, get_case, open_cases, my_work]}
   - {name: helm, url: "http://helm.local:8103/mcp", token: "${SEER_HELM_TOKEN}", tools: [policies, preview, request_command, get_command, pending_commands]}
@@ -40,6 +42,10 @@ neighbors:                               # MCP servers Seer reads while it answe
 | `look_back` | How long before the case commands, mode changes and changed settings count |
 | `within` | A case that opened longer ago than this is left alone, such as those already open when you turn this on |
 | `hourly` | The most cases in an hour that Seer looks into by itself, because each is a question to the model. A look that someone asks for doesn't count. The rest wait their turn while they are within `within` |
+
+`draft_knowledge` turns on [drafting what is known](../explanation/knowledge.md) about a thing, and needs a provider with a model. `every` is how often
+Seer looks for a new lesson or document, and `hourly` the most drafts it makes in an hour by itself. `dossier.url` gives it documents to go by, and is
+enough on its own for Seer to notice when a page's document says something else. Dossier's token can be one that only reads.
 
 `draft_lessons` turns on [drafting a lesson](../explanation/lessons.md#drafted-from-a-closed-case) from each case that closes, and needs `dispatch.url` and a
 provider with a model:

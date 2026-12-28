@@ -465,9 +465,15 @@ class _Gathering:
             if x.applies:
                 self.add("lesson", "seer", f"A lesson, picked because {x.why}: {x.title}. {x.body}", x.id)
 
+    def known(self) -> None:
+        for p, s in self.svc.pages.known(self.entities):
+            doubt = f" (in doubt: {'; '.join(s.doubts.values())})" if s.doubts else ""
+            self.add("known", "seer", f"Known about {p.name}: {s.text}{doubt}", s.id, s.since)
+
     async def all(self) -> list[Evidence]:
         await self.name(self.entities)
         self.alarm()
+        self.known()
         await self.check("lattice", "what it depends on", self.around)  # first: the others say how things connect
         await asyncio.gather(
             self.check("dispatch", "cases upstream", self.upstream),
@@ -477,7 +483,7 @@ class _Gathering:
             self.check("relay", "changed settings", self.settings), self.check("relay", "last values", self.values),
             self.check("seer", "lessons", self.lessons))  # fmt: skip
         order = ["alarm", "joined", "upstream", "command", "mode", "setting", "value", "other case", "past case", "past decision",
-                 "lesson"]
+                 "known", "lesson"]
         rows = [e for kind in order for e in self.found.get(kind, [])]
         for n, e in enumerate(rows, 1):
             e.key = f"e{n}"

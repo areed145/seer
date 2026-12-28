@@ -118,6 +118,18 @@ const VIEWS = [
     "path": "/drafts/lessons?limit=100",
     "columns": ["id", "title", "next_time", "case_id", "at"],
     "empty": "No draft of a lesson waits for a person."
+  },
+  {
+    "label": "Known",
+    "path": "/knowledge?limit=100",
+    "columns": ["entity", "name", "version", "by", "updated"],
+    "empty": "Nothing is known about a thing yet."
+  },
+  {
+    "label": "Changes",
+    "path": "/drafts/knowledge?limit=100",
+    "columns": ["id", "name", "at"],
+    "empty": "No change to what is known waits for a person."
   }
 ];
 let current = 0, rows = [], sel = -1;

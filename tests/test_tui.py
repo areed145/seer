@@ -19,7 +19,7 @@ from seer.app import create_app
 from seer.config import load_config
 from seer.console import Server
 from seer.db import now
-from seer.models import Evidence, LessonDraft
+from seer.models import Change, Evidence, KnowledgeDraft, LessonDraft
 from seer.providers import Reply
 from seer.service import SeerService
 from seer.tui import LISTS, TABS, Ask, Help, SeerConsole
@@ -53,6 +53,19 @@ def drafted(svc: SeerService) -> None:
                     asked_by="agent:seer", at=now()))  # fmt: skip
 
 
+def learned(svc: SeerService) -> None:
+    """A page about the boiler with one statement, in doubt, and a draft of two changes to it."""
+    pages, step = svc.pages, Evidence(key="e1", kind="lesson", source="seer", ref="les_gone", text="It trips in the cold")
+    made: dict[str, Any] = {"entity": "ent_BOILER", "name": "Boiler", "state": "waiting", "base": 0, "evidence": [step],
+                            "model": "t", "asked_by": "agent:seer", "at": now()}  # fmt: skip
+    first = Change(key="c1", do="add", text="It trips in the cold.", evidence=["e1"])
+    pages._keep_draft(KnowledgeDraft(id="knd_1", changes=[first], **made), "")
+    [s] = pages.accept("knd_1", "kate").statements
+    more = [Change(key="c1", do="add", text="Its valve sticks.", evidence=["e1"], why="It did"),
+            Change(key="c2", do="remove", statement=s.id, was=s.text, evidence=[])]  # fmt: skip
+    pages._keep_draft(KnowledgeDraft(id="knd_2", changes=more, **made), "")
+
+
 def shown(app: SeerConsole, selector: str) -> str:
     """The text a Static holds, as drawn 100 columns wide."""
     con = Console(width=100)
@@ -84,6 +97,7 @@ async def test_home_shows_the_newest_and_what_this_seer_is(make: Make, size: tup
 @pytest.mark.parametrize("size", [(140, 45), (48, 34)])
 async def test_every_tab_draws_its_rows_and_the_first_in_full(make: Make, asked: SeerService, size: tuple[int, int]) -> None:
     drafted(asked)
+    learned(asked)
     app = make()
     async with app.run_test(size=size) as p:
         for i, tab in enumerate(LISTS, 2):
@@ -346,3 +360,29 @@ async def test_a_person_accepts_or_declines_a_draft(make: Make, asked: SeerServi
         await settle(app, p)
     assert asked.lesson_drafts.get("lsd_1").decided_by == "adam"
     assert [x.origin for x in asked.knowledge.all()][0] == "case_9"
+
+
+async def test_a_person_changes_what_is_known(make: Make, asked: SeerService) -> None:
+    learned(asked)
+    app = make()
+    async with app.run_test(size=(120, 70)) as p:
+        await settle(app, p)
+        home = shown(app, "#home-view")
+        assert "1 change to what is known waits for you" in home and "what is known about 1 thing is in doubt" in home
+        await p.press("5")
+        await settle(app, p)
+        assert "the lesson it rests on was removed" in shown(app, "#known-detail")
+        await p.press("h")
+        await p.pause()
+        await p.press("ctrl+s")
+        await settle(app, p)
+        assert not asked.pages.get("ent_BOILER").statements[0].doubts
+        await p.press("6")
+        await settle(app, p)
+        assert "now: " in shown(app, "#changes-detail")
+        await p.press("y")
+        await p.pause()
+        app.screen.query_one("#field-1", Input).value = ""  # leaves the second change out
+        await p.press("ctrl+s")
+        await settle(app, p)
+    assert [s.text for s in asked.pages.get("ent_BOILER").statements] == ["It trips in the cold.", "Its valve sticks."]

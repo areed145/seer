@@ -30,8 +30,8 @@ labeled `seer`. The [Ops OS roadmap](https://areed145.github.io/relay/ops-os/roa
    no MCP server yet ([relay#26](https://github.com/areed145/relay/issues/26)), so it can't be a neighbor until it
    gets one. Fuzer's specialists (one sub-agent per area, reporting to an orchestrator) are the next step if one
    loop's context gets too full.
-3. **Knowledge about a thing** ([relay#599](https://github.com/areed145/relay/issues/599)): what the lessons and documents about it add up
-   to, drafted by Seer and accepted by a person.
+3. **Knowledge about a kind of thing** ([relay#599](https://github.com/areed145/relay/issues/599)): there is a page for each thing. What is
+   true of all of a kind, and moving a page when its thing is merged into another, are left.
 4. **Better retrieval** ([relay#29](https://github.com/areed145/relay/issues/29)): an embeddings plug-in beside
    keyword search; Fuzer's readers for documents.
 5. **Evals** ([relay#30](https://github.com/areed145/relay/issues/30)): port Fuzer's assistant evals so a provider or

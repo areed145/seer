@@ -28,7 +28,8 @@ FRESH_S = 60.0  # how long what Dispatch or Lattice said of the projects is used
 SOON = 1.5  # seconds to wait for Lattice and Dispatch before lessons are picked with what is known
 AGAIN_S = 60.0  # how often what couldn't be placed is tried again
 KEPT = 10_000  # things whose project is remembered
-TABLES = ("seer_answers", "seer_lessons", "seer_investigations", "seer_lesson_drafts")
+TABLES = ("seer_answers", "seer_lessons", "seer_investigations", "seer_lesson_drafts", "seer_pages",
+          "seer_page_drafts")
 
 
 class Away(RuntimeError):
@@ -212,7 +213,8 @@ class Sorter:
                 if table == "seer_lessons":
                     entities, case_id = loads(r["entities"]), r["origin"]
                 else:
-                    entities, case_id = loads(r["body"]).get("entities") or [], r["case_id"]
+                    body = loads(r["body"])
+                    entities, case_id = body.get("entities") or ([body["entity"]] if body.get("entity") else []), r.get("case_id")
                 project = await projects.of(entities, case_id)
                 if project is None:
                     return done  # a piece is away: all of them would wait for it

@@ -17,6 +17,8 @@ lessons_per_answer: 5
 # relay_api: {url: "http://localhost:8096"}
 # investigate: {priority: normal, look_back: 24h, within: 1h, hourly: 12}
 # draft_lessons: {priority: normal, within: 24h, hourly: 6}
+# dossier: {url: "http://localhost:8106"}
+# draft_knowledge: {every: 1h, hourly: 4}
 
 # The other pieces' MCP servers, as tools for the anthropic provider (read tools, plus Helm's preview and
 # request_command; a request is only sent when a person must approve it). Unset `tools` means read-only tools only.

@@ -106,7 +106,7 @@ def form(keys: list[str]) -> dict[str, Any]:
 
 def judged(got: dict[str, Any], evidence: list[Evidence]) -> dict[str, Any] | None:
     """The model's draft, held to the evidence. None when it says there is nothing to learn, or when what to do next time rests
-    on nothing but the alarm, or on a lesson there already is."""
+    on nothing but the alarm, or on what was known already."""
     kinds = {e.key: e.kind for e in evidence}
 
     def part(name: str) -> tuple[str, list[str]]:
@@ -122,7 +122,7 @@ def judged(got: dict[str, Any], evidence: list[Evidence]) -> dict[str, Any] | No
     title = tidy(got.get("title") or "", 150)
     if got.get("worth") is not True or not title or not parts["happened"][0]:
         return None
-    if all(kinds[k] in ("alarm", "lesson") for k in parts["next_time"][1]):  # also when there are none
+    if all(kinds[k] in ("alarm", "lesson", "known") for k in parts["next_time"][1]):  # also when there are none
         return None
     return {"title": title, **{k: v[0] for k, v in parts.items()}, "rests_on": {k: v[1] for k, v in parts.items() if v[1]}}
 
@@ -268,7 +268,7 @@ class LessonDrafter:
         self.svc, self.cfg = svc, cfg
         self.within = parse_duration(cfg.within)
         self.every = parse_duration(svc.cfg.dispatch.poll).total_seconds()
-        self.who = f"agent:{svc.cfg.dispatch.agent}"
+        self.who = svc.me
         self.failed: dict[str, int] = {}
         self.skipped: set[str] = set()
 

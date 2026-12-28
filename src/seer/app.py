@@ -91,6 +91,21 @@ class DeclineIn(BaseModel):
     why: str = ""
 
 
+class DraftKnowledgeIn(BaseModel):
+    entity: str = Field(min_length=1, description="The thing's id in Lattice")
+    asked_by: str = "api"
+
+
+class AcceptKnowledgeIn(BaseModel):
+    by: str = Field(description="The person who accepts it", examples=["adam"])
+    words: dict[str, str] = Field(default_factory=dict, description="The person's own words for a change, by its key")
+    without: list[str] = Field(default_factory=list, description="The keys of the changes to leave out")
+
+
+class ConfirmIn(BaseModel):
+    by: str = Field(description="The person who says so", examples=["adam"])
+
+
 class LessonPatch(BaseModel):
     title: str | None = None
     body: str | None = None
@@ -238,6 +253,8 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
             raise HTTPException(403, str(e)) from e
         except DecidedError as e:
             raise HTTPException(409, str(e)) from e
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
 
     @app.post("/drafts/lessons/{draft_id}/accept", dependencies=g)
     async def accept_lesson(draft_id: str, body: AcceptIn) -> dict[str, Any]:
@@ -249,6 +266,61 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
     async def decline_lesson(draft_id: str, body: DeclineIn) -> dict[str, Any]:
         """Its case is never drafted from again. 403 for an agent, 409 when the draft isn't waiting."""
         return dict(decided(lambda: svc.lesson_drafts.decline(draft_id, body.by, body.why).model_dump(mode="json")))
+
+    @app.post("/drafts/knowledge", dependencies=g, status_code=201)
+    async def draft_knowledge(body: DraftKnowledgeIn) -> dict[str, Any]:
+        """Draft what is known about a thing, or how its page should change. ``state`` is ``nothing`` when nothing should."""
+        try:
+            return (await svc.pages.draft(body.entity, asked_by=body.asked_by)).model_dump(mode="json")
+        except DecidedError as e:
+            raise HTTPException(409, str(e)) from e
+        except TimeoutError as e:
+            raise HTTPException(503, "the model took too long") from e
+        except CannotFill as e:
+            raise HTTPException(503, str(e)) from e
+
+    @app.get("/drafts/knowledge", dependencies=g)
+    async def knowledge_drafts(state: Literal["waiting", "accepted", "declined", "nothing", "any"] = "waiting",
+                               entity: str | None = None, project: Project = None,
+                               limit: int = Query(50, ge=1, le=500)) -> list[dict[str, Any]]:
+        """Drafts of what is known, newest first. No answer uses one."""
+        rows = svc.pages.drafts(None if state == "any" else state, entity, limit, await of(project))
+        return [d.model_dump(mode="json") for d in rows]
+
+    @app.get("/drafts/knowledge/{draft_id}", dependencies=g)
+    async def knowledge_draft(draft_id: str) -> dict[str, Any]:
+        return dict(found(lambda: svc.pages.draft_of(draft_id).model_dump(mode="json")))
+
+    @app.post("/drafts/knowledge/{draft_id}/accept", dependencies=g)
+    async def accept_knowledge(draft_id: str, body: AcceptKnowledgeIn) -> dict[str, Any]:
+        """Make the changes, and return the page. 403 for an agent, 409 when the draft isn't waiting."""
+        does = svc.pages.accept
+        return dict(decided(lambda: does(draft_id, **body.model_dump()).model_dump(mode="json")))
+
+    @app.post("/drafts/knowledge/{draft_id}/decline", dependencies=g)
+    async def decline_knowledge(draft_id: str, body: DeclineIn) -> dict[str, Any]:
+        """The page stays as it is. 403 for an agent, 409 when the draft isn't waiting."""
+        return dict(decided(lambda: svc.pages.decline(draft_id, body.by, body.why).model_dump(mode="json")))
+
+    @app.get("/knowledge", dependencies=g)
+    async def knowledge(project: Project = None, limit: int = Query(50, ge=1, le=500)) -> list[dict[str, Any]]:
+        """What is known, a page for each thing, those changed last first."""
+        return [p.model_dump(mode="json") for p in svc.pages.all(limit, await of(project))]
+
+    @app.get("/knowledge/{entity}", dependencies=g)
+    async def known(entity: str) -> dict[str, Any]:
+        """What is known about one thing, by its Lattice id."""
+        return dict(found(lambda: svc.pages.get(entity).model_dump(mode="json")))
+
+    @app.get("/knowledge/{entity}/versions", dependencies=g)
+    async def known_before(entity: str) -> list[dict[str, Any]]:
+        """The page after each change a person made, newest first."""
+        return [p.model_dump(mode="json") for p in svc.pages.versions(entity)]
+
+    @app.post("/knowledge/{entity}/statements/{statement_id}/confirm", dependencies=g)
+    async def confirm(entity: str, statement_id: str, body: ConfirmIn) -> dict[str, Any]:
+        """A person says that a statement in doubt still holds. 403 for an agent."""
+        return dict(decided(lambda: svc.pages.confirm(entity, statement_id, body.by).model_dump(mode="json")))
 
     @app.get("/answers", dependencies=g)
     async def answers(case_id: str | None = None, project: Project = None,

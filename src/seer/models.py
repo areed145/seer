@@ -13,8 +13,8 @@ class Evidence(BaseModel):
 
     key: str = Field(description="What a hypothesis cites it by, such as e3")
     kind: str = Field(
-        description="alarm, joined, upstream, command, mode, setting, value, other case, past case, past decision or lesson, "
-        "and once a case is over also step, decision or outcome"
+        description="alarm, joined, upstream, command, mode, setting, value, other case, past case, past decision, known or "
+        "lesson, and once a case is over also step, decision or outcome. On a page also document or person"
     )
     source: str = Field(description="The piece it was read from")
     ref: str | None = Field(None, description="The record's id there. Null when the fact is that nothing was found")
@@ -83,6 +83,62 @@ class LessonDraft(BaseModel):
         return "\n\n".join(f"{says}{text}" for says, text in parts if text)
 
 
+class Statement(BaseModel):
+    """One thing that is known about a thing as it stands now, with what it rests on."""
+
+    id: str
+    text: str
+    evidence: list[Evidence]
+    doubts: dict[str, str] = Field(default_factory=dict, description="By the key of a line of evidence, why it no longer holds. "
+        "A statement with any is for another look")  # fmt: skip
+    since: datetime
+
+
+class KnowledgePage(BaseModel):
+    """What is known about one thing in Lattice. A person accepted every statement."""
+
+    entity: str = Field(description="The thing's id in Lattice")
+    name: str
+    project: str | None = Field(None, description="Its namespace in Lattice. Null while that isn't known yet")
+    version: int = 0
+    statements: list[Statement] = Field(default_factory=list)
+    by: str = Field(description="Who changed it last")
+    updated: datetime
+
+
+class Change(BaseModel):
+    """One change to a page that Seer suggests."""
+
+    key: str = Field(description="What a person names it by when they decide, such as c1")
+    do: Literal["add", "change", "remove"]
+    statement: str | None = Field(None, description="The statement it changes or removes")
+    was: str = ""
+    text: str = ""
+    evidence: list[str] = Field(description="Keys of the draft's evidence")
+    why: str = ""
+
+
+class KnowledgeDraft(BaseModel):
+    """How Seer would change a thing's page. Nothing uses it until a person accepts it."""
+
+    id: str
+    entity: str
+    name: str
+    state: Literal["waiting", "accepted", "declined", "nothing"]
+    base: int = Field(description="The version of the page it was drafted from. 0 when there was none")
+    changes: list[Change]
+    evidence: list[Evidence]
+    unread: dict[str, str] = Field(default_factory=dict, description="What couldn't be looked at, and why")
+    note: str = Field("", description="Why there is nothing to change, or why a person declined it")
+    project: str | None = Field(None, description="The thing's namespace in Lattice. Null while that isn't known yet")
+    decided_by: str | None = None
+    decided: datetime | None = None
+    model: str
+    usage: dict[str, Any] = Field(default_factory=dict)
+    asked_by: str
+    at: datetime
+
+
 class AlarmDraft(BaseModel):
     """An alarm Seer made of a sentence, for a person to check. Sigint keeps it as a draft, which watches nothing."""
 
@@ -125,6 +181,8 @@ class Answer(BaseModel):
     lessons: list[str] = Field(default_factory=list, description="Ids of the lessons the answer drew on")
     recalled: list[dict[str, Any]] = Field(
         default_factory=list, description="Every lesson that was considered: its id, title, why, and whether it applies")
+    known: list[dict[str, Any]] = Field(default_factory=list, description="Every statement that was on hand about what it asks "
+        "of: its id, entity, text, why it is in doubt if it is, and whether the answer cites it")  # fmt: skip
     entities: list[str] = Field(default_factory=list)
     case_id: str | None = None
     project: str | None = Field(None, description="The namespace in Lattice of what it is about. Null while that isn't known yet")

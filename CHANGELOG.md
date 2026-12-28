@@ -6,6 +6,10 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- What is known about a thing (areed145/relay#599): with `draft_knowledge`, Seer drafts a page for each thing from its lessons, its closed cases and
+  what documents in Dossier (`dossier.url`) say, a person accepts or declines it, and answers cite it. A statement whose lesson or document changed is
+  marked as in doubt until a person says it holds or accepts a change. Every version is kept. `/knowledge`, `/drafts/knowledge`, the tabs Known and
+  Changes in the console, the MCP tools `get_knowledge` and `draft_knowledge`, and `agents.knowledge.*`. An answer has `known`.
 - Lessons drafted from closed cases (areed145/relay#28): with `draft_lessons`, Seer drafts what happened, why, and what to do next time, each resting on
   evidence from the case, and a person accepts or declines it. No answer uses a draft. `GET` and `POST /drafts/lessons`, `/accept` and `/decline`, a Drafts
   tab in the console, the MCP tools `draft_lesson` and `lesson_drafts`, and `agents.lesson.drafted` and `.declined`. A lesson has `evidence`, and a
