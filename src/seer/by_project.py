@@ -187,7 +187,8 @@ class Projects:
             return None  # such as a lesson whose origin is something else
         except PieceAway as e:
             raise Away(str(e)) from e
-        site = (case.get("data") or {}).get("site")
+        data = case.get("data") or {}
+        site = data.get("site") or (data.get("_source") or {}).get("site")
         for row in await self.listed():
             if site in row["sites"]:
                 return str(row["name"])

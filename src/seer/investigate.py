@@ -152,6 +152,10 @@ def came_of(c: dict[str, Any]) -> str:
     return said
 
 
+class NoProject(RuntimeError):
+    """Which project the case is part of isn't known yet, so neither is what else there is in it."""
+
+
 class _Gathering:
     """One case's evidence. Each check adds its lines, or says which piece it couldn't read."""
 
@@ -185,12 +189,25 @@ class _Gathering:
         r.raise_for_status()
         return r.json()
 
+    async def ours(self) -> dict[str, str]:
+        """What keeps a list to the case's own project, where there are several."""
+        projects = self.svc.projects
+        names = {p["name"] for p in await projects.listed()}
+        if len(names) < 2:
+            return {}
+        place = await projects.of(self.entities, self.case["id"])
+        if place is None:
+            raise NoProject
+        return {"project": place if place in names else projects.own}
+
     async def check(self, piece: str, what: str, does: Callable[[], Awaitable[None]]) -> None:
         if piece != "seer" and piece not in self.links:
             self.unread[what] = f"Seer isn't set up to read {piece.title()}"
             return
         try:
             await does()
+        except NoProject:
+            self.unread[what] = "Seer can't tell yet which project this case is part of"
         except (httpx.HTTPError, PieceAway, LookupError, TypeError, ValueError, AttributeError) as e:
             log.warning("looking into %s: %s not read from %s: %s", self.case["id"], what, piece, e)
             code = e.response.status_code if isinstance(e, httpx.HTTPStatusError) else 0
@@ -329,7 +346,7 @@ class _Gathering:
             self.add("past decision", "dispatch", "Nobody has decided anything about the same thing before")
 
     async def others(self) -> None:
-        (got, more), own = await self.cases(), set(self.entities)
+        (got, more), own = await self.cases(**await self.ours()), set(self.entities)
         # one about the same thing is among the earlier cases
         rows = [(c, how) for c in got if not own & set(c.get("entities") or []) and (how := self.then(c))]
         rows.sort(key=lambda r: site_of(r[0]) != self.site)  # newest first within each half
@@ -341,7 +358,8 @@ class _Gathering:
             self.add("other case", "dispatch", "No case about anything else was open")
 
     async def commands(self) -> None:
-        got = await self.get("helm", "/commands", limit=2 * PAGE)  # newest first, and that order stays within each group
+        # newest first, and that order stays within each group
+        got = await self.get("helm", "/commands", limit=2 * PAGE, **await self.ours())
         at = {c["id"]: when(c["created"]) or self.opened for c in got}
         rows = [c for c in got if at[c["id"]] >= self.since]
         cut = len(got) >= 2 * PAGE and len(rows) == len(got)

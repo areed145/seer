@@ -15,6 +15,7 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 - One project's lessons no longer show in another's answers, investigations or cases, not even as ones that may not apply (#63), unless the question
   names the very thing they are about.
+- An investigation lists only its own project's other cases and commands (#65).
 - Without Dispatch, Seer asks Relay (`relay_api.url`) or else Sigint for each project's sites and whether it is an exercise, which Lattice doesn't know (#62).
 - Seer looks a thing up in whichever Lattice namespace has it, not only in `lattice.namespace` (areed145/relay#452). For a case at another
   project's site it knew no names, and nothing about what the thing connects to. The configured one is still asked first, and the others

@@ -29,8 +29,14 @@ PROJECTS = [
 CASES: dict[str, dict[str, Any]] = {
     "case_house": {"id": "case_house", "title": "Cold", "data": {"site": "hewie"}, "entities": []},
     "case_well": {"id": "case_well", "title": "Trip", "data": {"site": "northfield"}, "entities": []},
+    "case_far": {"id": "case_far", "title": "Far", "data": {"_source": {"site": "northfield"}}, "site": "lake", "entities": []},
     "case_thing": {"id": "case_thing", "title": "No site", "data": {}, "entities": ["ent_WELL"]},
 }
+
+
+AT = "2026-12-28T00:00:00Z"
+COMMANDS = [{"id": f"cmd_{p}", "action": "fan.start", "target": f"ent_{p}", "requested_by": "jo", "reason": p, "params": {},
+             "state": "succeeded", "created": AT} for p in ("home", "field")]  # fmt: skip
 
 
 class Pieces:
@@ -39,6 +45,7 @@ class Pieces:
     def __init__(self) -> None:
         self.away: set[str] = set()
         self.asked: list[str] = []
+        self.open: dict[str, list[dict[str, Any]]] = {}  # each project's cases
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         self.asked.append(req.url.path)
@@ -52,7 +59,13 @@ class Pieces:
                 return httpx.Response(200, json=PROJECTS)
             if path[0] == "cases" and len(path) == 2:
                 return httpx.Response(200, json=CASES[path[1]]) if path[1] in CASES else httpx.Response(404)
+            if path == ["cases"] and "entity" not in req.url.params:
+                its = req.url.params.get("project")
+                return httpx.Response(200, json=[c for p, cs in self.open.items() if its in (None, p) for c in cs])
             return httpx.Response(200, json=[])
+        if req.url.host == "helm":
+            its = req.url.params.get("project")
+            return httpx.Response(200, json=[c for c in COMMANDS if its in (None, c["reason"])])
         if path == ["api"]:
             return httpx.Response(200, json={"namespaces": [{"name": n} for n in THINGS]})
         if path[4] not in THINGS[path[2]]:
@@ -79,11 +92,13 @@ async def test_an_answer_is_of_the_project_it_is_about() -> None:
     await svc.ask("house case", case_id="case_house")
     await svc.ask("well case", case_id="case_well")
     await svc.ask("case with no site", case_id="case_thing")
+    await svc.ask("case from a site's own event", case_id="case_far")
     await svc.ask("nothing named, at the field", project="field")
     await svc.ask("nothing named")
     await svc.ask("unknown", entities=["ent_GONE"])
     await svc.ask("in Lattice, and no project here", entities=["ent_BOX"])
-    assert await names(svc, "field") == {"well", "well case", "case with no site", "nothing named, at the field"}
+    assert await names(svc, "field") == {"well", "well case", "case with no site", "case from a site's own event",
+                                         "nothing named, at the field"}
     house = {"boiler", "both", "house case", "nothing named", "unknown", "in Lattice, and no project here"}
     assert await names(svc, "home") == house and await names(svc, "nobody") == set()
     assert svc.answers(where=await svc.projects.where("field"), limit=1)[0].project == "field"
@@ -182,6 +197,21 @@ async def test_a_case_gets_only_its_own_projects_lessons(monkeypatch: pytest.Mon
     inv, text, _ = await svc.look_into("case_well", asked_by="test")
     found = {e.ref for e in inv.evidence if e.kind == "lesson"}
     assert ids["field"] in found and not found & {ids["boiler"], ids["house"]} and "at the house" not in text
+
+
+async def test_an_investigation_names_only_its_own_projects_cases_and_commands(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(CASES, "case_well", CASES["case_well"] | {"state": "open", "opened": AT})
+    pieces = Pieces()
+    for p in ("home", "field"):
+        pieces.open[p] = [{"id": f"case_{p}", "title": f"At {p}", "state": "open", "opened": AT, "entities": []}]
+    svc = seer(pieces, helm={"url": "http://helm"})
+    inv, _, _ = await svc.look_into("case_well", asked_by="test")
+    assert {e.ref for e in inv.evidence if e.kind in ("other case", "command")} == {"case_field", "cmd_field"}
+    monkeypatch.setitem(CASES, "case_well", CASES["case_well"] | {"entities": ["ent_NEW"]})
+    pieces.away = {"lattice"}  # so nobody can say what this is part of
+    inv, _, _ = await svc.look_into("case_well", asked_by="test")
+    assert not [e for e in inv.evidence if e.kind in ("other case", "command")]
+    assert inv.unread["other cases"] == inv.unread["commands"] == "Seer can't tell yet which project this case is part of"
 
 
 async def test_lessons_while_the_pieces_that_know_the_projects_are_away() -> None:
