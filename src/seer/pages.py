@@ -515,7 +515,7 @@ class PageKeeper:
         self.failed: dict[tuple[str, str], int] = {}
 
     def left(self) -> int:
-        if self.cfg is None or not hasattr(self.svc.provider, "fill"):
+        if self.cfg is None or not hasattr(self.svc.provider, "fill") or not self.svc.may_ask():
             return 0
         since = iso(now() - timedelta(hours=1))
         row = self.svc.db.one("SELECT COUNT(*) AS n FROM seer_page_drafts WHERE at >= ? AND asked_by = ?", (since, self.svc.me))

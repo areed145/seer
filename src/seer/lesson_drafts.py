@@ -309,6 +309,8 @@ class LessonDrafter:
 
     def left(self) -> int:
         """How many more may be asked about this hour: each is a question to the model."""
+        if not self.svc.may_ask():
+            return 0
         since = iso(now() - timedelta(hours=1))
         row = self.svc.db.one("SELECT COUNT(*) AS n FROM seer_lesson_drafts WHERE at >= ? AND asked_by = ?", (since, self.who))
         return max(0, self.cfg.hourly - (int(row["n"]) if row else 0))

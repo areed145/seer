@@ -6,6 +6,9 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- A monthly limit on what the model may cost (#75). `spending.monthly` in the config, in dollars: before each request Seer sets aside the most it could cost, and
+  doesn't send one that could go past the limit. Then questions get the lessons that apply, investigations keep their facts, and what Seer drafts by itself
+  waits for the next month. `GET /api/info` and the console say what is spent and left, and an answer's `usage` has `usd`.
 - Each project is offered only its own methods and the general ones (#73). `methods` in the config says which installed packages a project uses and which of
   Seer's own it leaves out. `GET /methods`, `POST /methods/{name}`, `list_methods`, `run_method` and `seer method` take a project.
 - Six more methods (areed145/relay#514): `against_baseline` (a fouled filter or cooler, or a house's energy, at the same conditions), `before_and_after`,
@@ -30,6 +33,8 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Fixed
 
+- A question asked while the model can't be reached is answered with the lessons that apply and says why (#75). It was an error, and a Dispatch step sent to Seer
+  stayed claimed.
 - A lesson that an agent adds with the MCP tool `add_lesson` is a draft until a person accepts it (#70). It was in every answer at once. The tool returns the
   draft, whose `case_id` is null and `origin` is where the agent says it comes from.
 - One project's lessons no longer show in another's answers, investigations or cases, not even as ones that may not apply (#63), unless the question

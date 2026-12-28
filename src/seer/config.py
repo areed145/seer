@@ -106,6 +106,21 @@ class DraftKnowledgeConfig(Model):
         return v
 
 
+class Price(Model):
+    """What a model costs, in dollars for a million tokens."""
+
+    input: float = Field(ge=0)
+    output: float = Field(ge=0)
+    cache_read: float = Field(ge=0)
+
+
+class SpendingConfig(Model):
+    """The most that Seer's model may cost. Without this section it is counted and not limited."""
+
+    monthly: float = Field(gt=0, allow_inf_nan=False, description="Dollars in a calendar month, in UTC as Anthropic counts them")
+    prices: dict[str, Price] = Field(default_factory=dict, description="By model, for one Seer doesn't know or knows wrong")
+
+
 class MethodsOf(Model):
     """What a project is offered beside Seer's own methods, and which of those it isn't."""
 
@@ -115,6 +130,7 @@ class MethodsOf(Model):
 
 class Config(NodeConfig):
     provider: dict[str, Any] = Field(default_factory=lambda: {"type": "echo"})
+    spending: SpendingConfig | None = None
     lessons_per_answer: int = Field(5, ge=0, le=50)
     dispatch: DispatchLink = Field(default_factory=DispatchLink)
     lattice: LatticeLink = Field(default_factory=LatticeLink)
