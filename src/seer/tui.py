@@ -10,6 +10,7 @@ for a phone as well as a wide terminal.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, TypeVar
@@ -43,7 +44,7 @@ from .console import (
     Server,
     Unreachable,
 )
-from .switcher import Switching
+from .projects import Picking
 
 THEME = Theme(
     name="areed145-dark",
@@ -134,6 +135,8 @@ HELP = f"""[b {ACCENT}]Keys[/]
 [b]/[/]      filter this tab
 [b]esc[/]    clear the filter
 [b]r[/]      refresh now
+[b]N[/]      another project, or all of them,
+       when there is more than one
 [b]0[/]      go to another piece, when it is set up
 [b]q[/]      quit
 """
@@ -284,10 +287,11 @@ def pane_for(title: str, tid: str) -> TabPane:
     keys += [Binding("slash", "app.filter", "filter"), Binding("escape", "app.unfilter", "clear", show=False)]
     kind: type[TabPane] = type("ListPane", (TabPane,), {"BINDINGS": keys})
     table = Rows(id=f"{tid}-rows", cursor_type="row", cursor_foreground_priority="renderable")
-    return kind(title, Vertical(table, VerticalScroll(Static(id=f"{tid}-detail"), classes="page")), id=tid)
+    detail = VerticalScroll(Static(id=f"{tid}-detail"), classes="page")
+    return kind(title, Static(classes="choices"), Vertical(table, detail), id=tid)
 
 
-class SeerConsole(Switching[None]):
+class SeerConsole(Picking[None]):
     TITLE = "seer"
     ENABLE_COMMAND_PALETTE = False
     CSS = f"""
@@ -351,6 +355,7 @@ class SeerConsole(Switching[None]):
         yield Header(icon="")
         with TabbedContent(initial=self.first_tab, id="tabs"):
             with TabPane("1 Home", id=HOME):
+                yield Static(classes="choices")
                 with VerticalScroll(classes="page", id="home-page"):
                     yield Static(C.dim("asking Seer"), id="home-view")
             for i, (tid, spec) in enumerate(LISTS.items(), 2):
@@ -391,7 +396,14 @@ class SeerConsole(Switching[None]):
     def on_resize(self) -> None:
         self.call_after_refresh(self._redraw)
 
+    def project_changed(self) -> None:
+        self.rows = {t: [] for t in LISTS}  # the other project's
+        self._redraw()
+        self.say("asking Seer")
+        self.poll()
+
     def _redraw(self) -> None:
+        self.draw_choices()
         if self.tab == HOME:
             self._draw_home()
         else:
@@ -407,6 +419,7 @@ class SeerConsole(Switching[None]):
 
     async def _read(self, tid: str) -> None:
         try:
+            await self._read_projects()
             info, *lists = await asyncio.gather(self.server.get("/api/info"), *(self._list(t) for t in LISTS if tid in (HOME, t)))
             who = "".join(f" · {x}" for x in (self.person, "read only" if self.read_only else None) if x)
             self.where = self.sub_title = f"{info['site']}{who}"
@@ -423,8 +436,13 @@ class SeerConsole(Switching[None]):
         except (KeyError, TypeError, AttributeError):
             self.say(f"{self.server.url} answers, but not as Seer does", BAD)
 
+    async def _read_projects(self) -> None:
+        """Which projects there are. An older Seer has none, and shows everything."""
+        with contextlib.suppress(Unreachable):
+            self.projects_read(await self.server.get("/api/projects"))
+
     async def _list(self, tid: str) -> list[Row]:
-        return LISTS[tid].rows(await self.server.get(LISTS[tid].path, limit=LISTS[tid].limit))
+        return LISTS[tid].rows(await self.server.get(LISTS[tid].path, limit=LISTS[tid].limit, **self.of_project))
 
     # -- drawing --
     def _draw_home(self) -> None:
@@ -531,10 +549,11 @@ class SeerConsole(Switching[None]):
     @work(group="ask")
     async def _ask_seer(self, body: Row) -> None:
         """Ask, and go to the answer when it comes, unless they are busy with something else by then."""
+        about = self.of_project  # the one they were looking at when they asked
         self.asking += 1
         self._summary(self.tab)
         try:
-            got = await self.server.send("POST", "/ask", body | {"asked_by": self.person or "console"}, timeout=ANSWER_S)
+            got = await self.server.send("POST", "/ask", body | {"asked_by": self.person or "console"} | about, timeout=ANSWER_S)
         except Refused as e:
             return self.notify(str(e), title="not asked", severity="error", timeout=12, markup=False)
         except Unreachable as e:
@@ -584,7 +603,7 @@ class SeerConsole(Switching[None]):
             new = {k: v for k, v in got.items() if v != was[k].strip() or not lesson_id}
             body = {k: _names(v) if k in ("tags", "entities") else v for k, v in new.items()}
             if lesson_id is None:
-                self._send("POST", "/lessons", body, "lesson kept")
+                self._send("POST", "/lessons", body | self.of_project, "lesson kept")
             elif body:
                 self._send("PATCH", f"/lessons/{lesson_id}", body, "lesson changed")
 

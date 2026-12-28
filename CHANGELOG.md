@@ -4,6 +4,13 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ## Unreleased
 
+### Added
+
+- One project at a time (areed145/relay#555): `N` in the console picks one, or all, and a question or lesson about nothing in particular is part of the
+  one shown. Answers, lessons and investigations have a `project`, found from what they are about; those there already are sorted when Seer starts.
+  `GET /api/projects`, `project=` on their lists, `project` when asking or adding, and the MCP tool `list_projects`. `agents.answer.given`, `agents.lesson.added`
+  and `agents.hypothesis.posted` say it as `namespace`.
+
 ### Fixed
 
 - Seer looks a thing up in whichever Lattice namespace has it, not only in `lattice.namespace` (areed145/relay#452). For a case at another

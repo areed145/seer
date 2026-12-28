@@ -16,6 +16,7 @@ import httpx
 from relay import new_id
 
 from .bus import Bus, Outbox
+from .by_project import TABLES, Projects, Sorter
 from .config import Config
 from .db import Database, dumps, iso, loads, now
 from .drafts import Drafter
@@ -59,10 +60,13 @@ class SeerService:
         db.script(DDL)
         db.script(LEARNED)
         self.knowledge = Knowledge(db)
+        for table in TABLES:
+            db.add_column(table, "project", "TEXT")
         self.outbox = Outbox(db, bus, domain="agents")
         self.provider = provider or build_provider(cfg.provider)
         self.tools = tools if tools is not None else Toolbox(cfg.neighbors)
         self.links = links or Connections(cfg)
+        self.projects = Projects(self)
         self._tasks: list[asyncio.Task[None]] = []
 
     async def start(self) -> None:
@@ -73,6 +77,7 @@ class SeerService:
             self._tasks.append(asyncio.create_task(DispatchWorker(self).run(), name="seer-worker"))
             if self.cfg.dispatch.learn:
                 self._tasks.append(asyncio.create_task(Learner(self).run(), name="seer-learner"))
+        self._tasks.append(asyncio.create_task(Sorter(self).run(), name="seer-projects"))
         self.unfinished()
         if self.cfg.investigate:
             self._tasks.append(asyncio.create_task(Investigator(self).run(), name="seer-investigator"))
@@ -102,11 +107,14 @@ class SeerService:
 
     # -- lessons ---------------------------------------------------------------------------------------------
     def add_lesson(self, title: str, body: str, *, tags: list[str] | None = None, entities: list[str] | None = None,
-                   origin: str | None = None, actor: str = "api") -> Lesson:
+                   origin: str | None = None, project: str | None = None, actor: str = "api") -> Lesson:
+        """Without ``project``, it is found out a moment later (:class:`~.by_project.Sorter`)."""
         with self.db.transaction():
-            lesson = self.knowledge.add(title, body, tags=tags, entities=entities, origin=origin)
+            lesson = self.knowledge.add(title, body, tags=tags, entities=entities, origin=origin, project=project)
             said = {"lesson_id": lesson.id, "title": title, "tags": lesson.tags, "origin": origin, "source": origin}
+            said |= {"namespace": project} if project else {}
             self.outbox.record("lesson.added", lesson.id, said, entities=lesson.entities, actor=actor)
+        self.projects.wake.set()
         return lesson
 
     def update_lesson(self, lesson_id: str, actor: str = "api", **fields: Any) -> Lesson:
@@ -114,6 +122,7 @@ class SeerService:
             lesson = self.knowledge.update(lesson_id, **fields)
             self.outbox.record("lesson.updated", lesson.id, {"lesson_id": lesson.id, "title": lesson.title},
                                entities=lesson.entities, actor=actor)
+        self.projects.wake.set()
         return lesson
 
     def delete_lesson(self, lesson_id: str, actor: str = "api") -> None:
@@ -125,13 +134,13 @@ class SeerService:
 
     async def lessons_for(self, case_id: str, limit: int = 5) -> list[RecalledLesson]:
         """What earlier cases taught that bears on this one, best first, without asking the model."""
-        case = await self._case(case_id)
+        case = await self.case(case_id)
         data = case.get("data") or {}
         return await recall(self.knowledge, self.links, case["title"], list(case.get("entities") or []), limit,
                             root=context_root(data), alarm=context_alarm(data), not_from=case["id"], strict=True,
                             since=began(data, case.get("opened")))
 
-    async def _case(self, case_id: str) -> dict[str, Any]:
+    async def case(self, case_id: str) -> dict[str, Any]:
         """A case, from Dispatch."""
         link = self.cfg.dispatch
         if not link.url:
@@ -147,14 +156,16 @@ class SeerService:
 
     # -- answers ---------------------------------------------------------------------------------------------
     async def ask(self, question: str, *, entities: list[str] | None = None, context: dict[str, Any] | None = None,
-                  case_id: str | None = None, asked_by: str = "api", correlation: str | None = None) -> Answer:
-        """Find the lessons that bear on the question, ask the provider, and keep the answer."""
+                  case_id: str | None = None, asked_by: str = "api", correlation: str | None = None,
+                  project: str | None = None) -> Answer:
+        """Find the lessons that bear on the question, ask the provider, and keep the answer. ``project`` is the one that whoever
+        asks is looking at, for a question that names no thing or case."""
         ctx = dict(context or {})
         about = ctx
         # Whoever asks may have said only which case it is about: when that began decides too.
         if case_id and self.cfg.dispatch.url and began(ctx, ctx.get("opened")) is None:
             try:
-                case = await self._case(case_id)
+                case = await self.case(case_id)
                 about = {"opened": case.get("opened"), **(case.get("data") or {}), **ctx}
             except (LookupError, PieceAway) as e:
                 log.warning("picking lessons without what case %s says: %s", case_id, e)
@@ -165,16 +176,18 @@ class SeerService:
         if entities:
             ctx.setdefault("entities", ", ".join(entities))
         reply = await self.provider.answer(question, lessons, ctx, tools=self.tools or None)
+        place = await self.projects.of(list(entities or []), case_id, project)
         ans = Answer(id=f"ans_{new_id()}", question=question, text=reply.text, lessons=reply.cited,
                      recalled=[{"id": x.id, "title": x.title, "why": x.why, "applies": x.applies} for x in lessons],
-                     entities=list(entities or []), case_id=case_id, model=reply.model, usage=reply.usage,
+                     entities=list(entities or []), case_id=case_id, project=place, model=reply.model, usage=reply.usage,
                      steps=reply.steps, asked_by=asked_by, at=now())
         with self.db.transaction():
-            self.db.execute("INSERT INTO seer_answers (id, question, body, case_id, at) VALUES (?, ?, ?, ?, ?)",
-                            (ans.id, question, dumps(ans.model_dump(mode="json")), case_id, iso(ans.at)))
+            self.db.execute("INSERT INTO seer_answers (id, question, body, case_id, project, at) VALUES (?, ?, ?, ?, ?, ?)",
+                            (ans.id, question, dumps(ans.model_dump(mode="json")), case_id, place, iso(ans.at)))
             self.outbox.record("answer.given", ans.id, {"answer_id": ans.id, "question": question, "lessons": ans.lessons,
                                                         "case_id": case_id, "model": ans.model,
-                                                        "tools": [x["tool"] for x in ans.steps]},
+                                                        "tools": [x["tool"] for x in ans.steps],
+                                                        **({"namespace": place} if place else {})},
                                entities=ans.entities, correlation=correlation, actor=asked_by)
         return ans
 
@@ -196,11 +209,12 @@ class SeerService:
 
     async def look_into(self, case_id: str, *, asked_by: str) -> tuple[Investigation, str, str | None]:
         """Gather and keep the facts of a case. Returns them with what :meth:`weigh` needs: the model's text, and the chain."""
-        case = await self._case(case_id)
+        case = await self.case(case_id)
         inv, text = await look(self, case)
-        inv = inv.model_copy(update={"asked_by": asked_by})
-        self.db.execute("INSERT INTO seer_investigations (id, case_id, asked_by, body, at) VALUES (?, ?, ?, ?, ?)",
-                        (inv.id, inv.case_id, asked_by, dumps(inv.model_dump(mode="json")), iso(inv.at)))
+        place = await self.projects.of(inv.entities, inv.case_id)
+        inv = inv.model_copy(update={"asked_by": asked_by, "project": place})
+        self.db.execute("INSERT INTO seer_investigations (id, case_id, asked_by, body, project, at) VALUES (?, ?, ?, ?, ?, ?)",
+                        (inv.id, inv.case_id, asked_by, dumps(inv.model_dump(mode="json")), place, iso(inv.at)))
         return inv, text, case.get("correlation")
 
     async def weigh(self, inv: Investigation, text: str, correlation: str | None) -> Investigation:
@@ -213,7 +227,7 @@ class SeerService:
                 cited = [fact[k].model_dump(mode="json", include={"source", "ref", "text"}) for k in h.evidence]
                 data = {"investigation_id": inv.id, "case_id": inv.case_id, "summary": f"{SAID[h.verdict]}: {h.cause}",
                         "cause": h.cause, "verdict": h.verdict, "why": h.why, "check": h.check, "evidence": cited,
-                        "model": inv.model}  # fmt: skip
+                        "model": inv.model, **({"namespace": inv.project} if inv.project else {})}  # fmt: skip
                 self.outbox.record("hypothesis.posted", inv.id, data, entities=inv.entities,
                                    correlation=correlation, actor=inv.asked_by)
         return inv
@@ -228,33 +242,35 @@ class SeerService:
             if inv.weighing:
                 self._keep(inv.model_copy(update={"weighing": False, "note": STOPPED}))
 
-    def investigations(self, case_id: str | None = None, limit: int = 50) -> list[Investigation]:
+    def investigations(self, case_id: str | None = None, limit: int = 50,
+                       where: tuple[str, list[str]] = ("1 = 1", [])) -> list[Investigation]:
         """Newest first."""
-        where, args = ("WHERE case_id = ? ", (case_id, limit)) if case_id else ("", (limit,))
-        rows = self.db.query(f"SELECT body FROM seer_investigations {where}ORDER BY at DESC LIMIT ?", args)
-        return [Investigation.model_validate(loads(r["body"])) for r in rows]
+        return [Investigation.model_validate(r) for r in self._newest("seer_investigations", case_id, limit, where)]
+
+    def _newest(self, table: str, case_id: str | None, limit: int, where: tuple[str, list[str]]) -> list[dict[str, Any]]:
+        """What a table keeps, of a case and of those that ``where`` keeps: SQL and its parameters."""
+        only, args = (f"{where[0]} AND case_id = ?", [*where[1], case_id]) if case_id else where
+        rows = self.db.query(f"SELECT body, project FROM {table} WHERE {only} ORDER BY at DESC LIMIT ?", (*args, limit))
+        return [loads(r["body"]) | {"project": r["project"]} for r in rows]
 
     def investigation(self, investigation_id: str) -> Investigation:
-        r = self.db.one("SELECT body FROM seer_investigations WHERE id = ?", (investigation_id,))
+        r = self.db.one("SELECT body, project FROM seer_investigations WHERE id = ?", (investigation_id,))
         if r is None:
             raise LookupError(f"no investigation {investigation_id!r}")
-        return Investigation.model_validate(loads(r["body"]))
+        return Investigation.model_validate(loads(r["body"]) | {"project": r["project"]})
 
     def investigated_since(self, t: datetime, asked_by: str) -> int:
         row = self.db.one("SELECT COUNT(*) AS n FROM seer_investigations WHERE at >= ? AND asked_by = ?", (iso(t), asked_by))
         return int(row["n"]) if row else 0
 
-    def answers(self, case_id: str | None = None, limit: int = 50) -> list[Answer]:
-        if case_id:
-            rows = self.db.query("SELECT body FROM seer_answers WHERE case_id = ? ORDER BY at DESC LIMIT ?", (case_id, limit))
-        else:
-            rows = self.db.query("SELECT body FROM seer_answers ORDER BY at DESC LIMIT ?", (limit,))
-        return [Answer.model_validate(loads(r["body"])) for r in rows]
+    def answers(self, case_id: str | None = None, limit: int = 50,
+                where: tuple[str, list[str]] = ("1 = 1", [])) -> list[Answer]:
+        return [Answer.model_validate(r) for r in self._newest("seer_answers", case_id, limit, where)]
 
     def answer(self, answer_id: str) -> Answer:
-        r = self.db.one("SELECT body FROM seer_answers WHERE id = ?", (answer_id,))
+        r = self.db.one("SELECT body, project FROM seer_answers WHERE id = ?", (answer_id,))
         if r is None:
             raise LookupError(f"no answer {answer_id!r}")
-        return Answer.model_validate(loads(r["body"]))
+        return Answer.model_validate(loads(r["body"]) | {"project": r["project"]})
 
 

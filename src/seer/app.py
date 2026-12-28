@@ -29,11 +29,16 @@ from .service import SeerService
 log = logging.getLogger("seer")
 
 
+Project = Annotated[str | None, Query(min_length=1, description="Only of this project, as GET /api/projects names it")]
+LOOKING = Field(None, min_length=1, description="The project of whoever asks, for what names no thing or case")
+
+
 class AskIn(BaseModel):
     question: str = Field(examples=["Why does the boiler pressure drop every morning?"])
     entities: list[str] = Field(default_factory=list)
     context: dict[str, Any] = Field(default_factory=dict)
     case_id: str | None = None
+    project: str | None = LOOKING
     asked_by: str = "api"
 
 
@@ -61,6 +66,7 @@ class LessonIn(BaseModel):
     tags: list[str] = Field(default_factory=list)
     entities: list[str] = Field(default_factory=list)
     origin: str | None = ORIGIN
+    project: str | None = LOOKING
 
 
 class LessonPatch(BaseModel):
@@ -131,10 +137,18 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
     async def info() -> dict[str, Any]:
         return svc.info() | {"version": __version__}
 
+    async def of(project: str | None) -> tuple[str, list[str]]:
+        return await svc.projects.where(project) if project else ("1 = 1", [])
+
+    @app.get("/api/projects", dependencies=g)
+    async def projects() -> list[dict[str, Any]]:
+        """The projects Seer has answers and lessons of, this node's own first. Nothing in Seer waits, so ``open`` is 0."""
+        return await svc.projects.listed()
+
     @app.post("/ask", dependencies=g)
     async def ask(body: AskIn) -> dict[str, Any]:
         ans = await svc.ask(body.question, entities=body.entities, context=body.context, case_id=body.case_id,
-                            asked_by=body.asked_by)
+                            asked_by=body.asked_by, project=body.project)
         return ans.model_dump(mode="json")
 
     @app.post("/drafts/alarm", dependencies=g)
@@ -166,8 +180,9 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
             raise HTTPException(502, str(e)) from e
 
     @app.get("/answers", dependencies=g)
-    async def answers(case_id: str | None = None, limit: int = Query(50, ge=1, le=500)) -> list[dict[str, Any]]:
-        return [a.model_dump(mode="json") for a in svc.answers(case_id, limit)]
+    async def answers(case_id: str | None = None, project: Project = None,
+                      limit: int = Query(50, ge=1, le=500)) -> list[dict[str, Any]]:
+        return [a.model_dump(mode="json") for a in svc.answers(case_id, limit, await of(project))]
 
     @app.get("/answers/{answer_id}", dependencies=g)
     async def answer(answer_id: str) -> dict[str, Any]:
@@ -186,8 +201,9 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
             raise HTTPException(502, str(e)) from e
 
     @app.get("/investigations", dependencies=g)
-    async def investigations(case_id: str | None = None, limit: int = Query(50, ge=1, le=500)) -> list[dict[str, Any]]:
-        return [i.model_dump(mode="json") for i in svc.investigations(case_id, limit)]
+    async def investigations(case_id: str | None = None, project: Project = None,
+                             limit: int = Query(50, ge=1, le=500)) -> list[dict[str, Any]]:
+        return [i.model_dump(mode="json") for i in svc.investigations(case_id, limit, await of(project))]
 
     @app.get("/investigations/{investigation_id}", dependencies=g)
     async def investigation(investigation_id: str) -> dict[str, Any]:
@@ -207,16 +223,19 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
             raise HTTPException(502, str(e)) from e
 
     @app.get("/lessons", dependencies=g)
-    async def lessons(q: str | None = None, entity: Annotated[list[str] | None, Query()] = None,
+    async def lessons(q: str | None = None, entity: Annotated[list[str] | None, Query()] = None, project: Project = None,
                       limit: int = Query(50, ge=1, le=500)) -> list[dict[str, Any]]:
         """All lessons, or with ``q`` and/or ``entity`` (repeatable) the ones that match, best first."""
-        hits = svc.knowledge.search(q or "", entities=entity, limit=limit) if (q or entity) else svc.knowledge.all(limit)
+        its = await of(project)
+        know = svc.knowledge
+        hits = know.search(q or "", entities=entity, limit=limit, where=its) if q or entity else know.all(limit, its)
         return [x.model_dump(mode="json") for x in hits]
 
     @app.post("/lessons", dependencies=g, status_code=201)
     async def add(body: LessonIn) -> dict[str, Any]:
-        return svc.add_lesson(body.title, body.body, tags=body.tags, entities=body.entities,
-                              origin=body.origin).model_dump(mode="json")
+        place = await svc.projects.of(body.entities, body.origin, body.project)
+        return svc.add_lesson(body.title, body.body, tags=body.tags, entities=body.entities, origin=body.origin,
+                              project=place).model_dump(mode="json")
 
     @app.get("/lessons/{lesson_id}", dependencies=g)
     async def lesson(lesson_id: str) -> dict[str, Any]:

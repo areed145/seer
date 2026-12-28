@@ -1,0 +1,188 @@
+"""One project at a time (areed145/relay#555): which project each answer, lesson and investigation is part of."""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+import httpx
+from fastapi.testclient import TestClient
+
+from seer.app import create_app
+from seer.bus import MemoryBus
+from seer.by_project import Sorter
+from seer.console import Server
+from seer.db import Database
+from seer.recall import Connections
+from seer.service import SeerService
+from seer.tui import Ask, SeerConsole
+
+from .conftest import config
+
+THINGS = {"home": ["ent_BOILER"], "field": ["ent_WELL"], "attic": ["ent_BOX"]}
+PROJECTS = [
+    {"name": "home", "sites": ["lake", "hewie"], "exercise": False, "own": True, "open": 2, "urgent": 1},
+    {"name": "field", "sites": ["northfield"], "exercise": True, "own": False, "open": 9, "urgent": 0},
+]
+CASES: dict[str, dict[str, Any]] = {
+    "case_house": {"id": "case_house", "title": "Cold", "data": {"site": "hewie"}, "entities": []},
+    "case_well": {"id": "case_well", "title": "Trip", "data": {"site": "northfield"}, "entities": []},
+    "case_thing": {"id": "case_thing", "title": "No site", "data": {}, "entities": ["ent_WELL"]},
+}
+
+
+class Pieces:
+    """Lattice and Dispatch."""
+
+    def __init__(self) -> None:
+        self.away: set[str] = set()
+        self.asked: list[str] = []
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        self.asked.append(req.url.path)
+        if req.url.host in self.away:
+            raise httpx.ConnectError("refused")
+        path = req.url.path.strip("/").split("/")
+        if req.url.host == "dispatch":
+            if path == ["api", "projects"]:
+                return httpx.Response(200, json=PROJECTS)
+            if path[0] == "cases" and len(path) == 2:
+                return httpx.Response(200, json=CASES[path[1]]) if path[1] in CASES else httpx.Response(404)
+            return httpx.Response(200, json=[])
+        if path == ["api"]:
+            return httpx.Response(200, json={"namespaces": [{"name": n} for n in THINGS]})
+        if path[4] not in THINGS[path[2]]:
+            return httpx.Response(404)
+        return httpx.Response(200, json={"id": path[4], "name": path[4], "root": path[4], "entities": [], "truncated": False})
+
+
+def seer(pieces: Pieces, db: Database | None = None, **kw: Any) -> SeerService:
+    links = {"lattice": {"url": "http://lattice"}, "dispatch": {"url": "http://dispatch"}}
+    cfg = config(**links | kw)
+    reads = Connections(cfg, httpx.MockTransport(pieces))
+    return SeerService(cfg, db or Database("memory"), MemoryBus("seer", "lake"), links=reads)
+
+
+async def names(svc: SeerService, project: str) -> set[str]:
+    return {a.question for a in svc.answers(where=await svc.projects.where(project))}
+
+
+async def test_an_answer_is_of_the_project_it_is_about() -> None:
+    svc = seer(Pieces())
+    await svc.ask("boiler", entities=["ent_BOILER"], project="field")  # what it is about, not where they were looking
+    await svc.ask("well", entities=["ent_WELL"])
+    await svc.ask("both", entities=["ent_WELL", "ent_BOILER"])
+    await svc.ask("house case", case_id="case_house")
+    await svc.ask("well case", case_id="case_well")
+    await svc.ask("case with no site", case_id="case_thing")
+    await svc.ask("nothing named, at the field", project="field")
+    await svc.ask("nothing named")
+    await svc.ask("unknown", entities=["ent_GONE"])
+    await svc.ask("in Lattice, and no project here", entities=["ent_BOX"])
+    assert await names(svc, "field") == {"well", "well case", "case with no site", "nothing named, at the field"}
+    house = {"boiler", "both", "house case", "nothing named", "unknown", "in Lattice, and no project here"}
+    assert await names(svc, "home") == house and await names(svc, "nobody") == set()
+    assert svc.answers(where=await svc.projects.where("field"), limit=1)[0].project == "field"
+    said = {a.question: e["data"].get("namespace") for a in svc.answers() for e in svc.outbox.history(a.id)}
+    assert said["well"] == "field" and said["boiler"] == "home"  # so that Relay can sort the message too
+
+
+async def test_a_lesson_is_sorted_a_moment_later_and_again_when_it_changes() -> None:
+    svc = seer(Pieces())
+    well = svc.add_lesson("A well", "b", entities=["ent_WELL"])
+    learned = svc.add_lesson("Learned from a case", "b", origin="case_well")
+    house = svc.add_lesson("A boiler", "b", origin="the plumber")
+    assert {x.id for x in svc.knowledge.all(where=await svc.projects.where("home"))} == {well.id, learned.id, house.id}  # not yet
+    assert await Sorter(svc).once() == 3 and await Sorter(svc).once() == 0
+    field = await svc.projects.where("field")
+    assert {x.id for x in svc.knowledge.all(where=field)} == {well.id, learned.id}
+    assert [x.id for x in svc.knowledge.search("boiler well", where=field)] == [well.id]
+    svc.update_lesson(well.id, title="Still a well")
+    assert svc.knowledge.get(well.id).project == "field"
+    svc.update_lesson(well.id, entities=["ent_BOILER"])
+    assert svc.knowledge.get(well.id).project is None and await Sorter(svc).once() == 1
+    assert svc.knowledge.get(well.id).project == "home"
+
+
+async def test_what_cannot_be_placed_while_a_piece_is_away_is_placed_later() -> None:
+    pieces = Pieces()
+    svc = seer(pieces)
+    assert [p["name"] for p in await svc.projects.listed()] == ["home", "field"]
+    pieces.away = {"lattice", "dispatch"}
+    await svc.ask("well", entities=["ent_WELL"])
+    assert await names(svc, "home") == {"well"} and svc.answers()[0].project is None  # shown, not lost
+    svc.projects.read_at = None
+    assert [p["name"] for p in await svc.projects.listed()] == ["home", "field"]  # as it had them
+    assert await Sorter(svc).once() == 0
+    pieces.away = set()
+    assert await Sorter(svc).once() == 1 and await names(svc, "field") == {"well"}
+
+
+async def test_the_projects_come_from_dispatch_or_else_from_lattice() -> None:
+    svc = seer(Pieces())
+    home, field = await svc.projects.listed()
+    assert home == {"name": "home", "sites": ["lake", "hewie"], "exercise": False, "own": True, "open": 0, "urgent": 0}
+    assert field["exercise"] and not field["own"] and field["open"] == 0  # its cases are Dispatch's to count
+    alone = seer(Pieces(), dispatch={})
+    assert [p["name"] for p in await alone.projects.listed()] == ["home", "field", "attic"]
+    neither = seer(Pieces(), dispatch={}, lattice={})
+    assert [(p["name"], p["sites"]) for p in await neither.projects.listed()] == [("home", ["lake"])]
+
+
+async def test_a_store_from_before_there_were_projects(tmp_path: Path) -> None:
+    file = tmp_path / "seer.db"
+    old = seer(Pieces(), Database(f"sqlite:///{file}"))
+    await old.ask("well", entities=["ent_WELL"])
+    old.add_lesson("A well", "b", entities=["ent_WELL"])
+    old.db.close()
+    with sqlite3.connect(file) as db:
+        for table in ("seer_answers", "seer_lessons", "seer_investigations"):
+            db.execute(f"ALTER TABLE {table} DROP COLUMN project")
+    new = seer(Pieces(), Database(f"sqlite:///{file}"))
+    assert await Sorter(new).once() == 2 and await names(new, "field") == {"well"}
+
+
+def test_the_lists_take_a_project() -> None:
+    svc = seer(Pieces())
+    http = TestClient(create_app(svc.cfg, svc, start=False))
+    assert [p["name"] for p in http.get("/api/projects").json()] == ["home", "field"]
+    for n in range(3):
+        http.post("/ask", json={"question": f"house {n}", "entities": ["ent_BOILER"]})
+    http.post("/ask", json={"question": "well", "case_id": "case_well"})
+    http.post("/ask", json={"question": "house 3"})
+    assert [a["question"] for a in http.get("/answers?project=field&limit=1").json()] == ["well"]  # before the limit
+    assert len(http.get("/answers?project=home").json()) == 4 and len(http.get("/answers").json()) == 5
+    assert http.get("/answers?project=field&case_id=case_well").json()
+    assert not http.get("/answers?project=home&case_id=case_well").json()
+    made = http.post("/lessons", json={"title": "A well", "body": "b", "project": "field"}).json()
+    assert made["project"] == "field" and [x["id"] for x in http.get("/lessons?project=field&q=well").json()] == [made["id"]]
+    assert http.get("/lessons?project=home").json() == [] == http.get("/investigations?project=field").json()
+    assert http.get("/answers?project=").status_code == 422
+
+
+async def test_the_console_shows_one_project_at_a_time() -> None:
+    svc = seer(Pieces())
+    await svc.ask("Why is the boiler cold?", entities=["ent_BOILER"])
+    await svc.ask("Why did the well trip?", entities=["ent_WELL"])
+    app = SeerConsole(Server("http://seer", None, httpx.ASGITransport(app=create_app(svc.cfg, svc, start=False))), splash=False)
+    async with app.run_test(size=(48, 34)) as p:
+        await p.press("2")
+        await p.pause(0.5)
+        assert [r["question"] for r in app.rows["answers"]] == ["Why is the boiler cold?"]
+        await p.press("N", "down", "enter")
+        await p.pause(0.5)
+        assert app.project == "field" and [r["question"] for r in app.rows["answers"]] == ["Why did the well trip?"]
+        await p.press("a")
+        assert isinstance(app.screen, Ask)
+        await p.press(*"what now", "enter")  # about nothing in particular, so about where they are
+        await p.pause(0.7)
+        assert {r["question"] for r in app.rows["answers"]} == {"what now", "Why did the well trip?"}
+
+
+async def test_a_seer_with_one_project_has_no_picker(svc: SeerService) -> None:
+    app = SeerConsole(Server("http://seer", None, httpx.ASGITransport(app=create_app(svc.cfg, svc, start=False))), splash=False)
+    async with app.run_test(size=(48, 34)) as p:
+        await p.pause(0.4)
+        await p.press("N")
+        assert len(app.projects) == 1 and len(app.screen_stack) == 1

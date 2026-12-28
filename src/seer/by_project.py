@@ -1,0 +1,183 @@
+"""Which project each lesson, answer and investigation is part of (areed145/relay#555). A project is a namespace in Lattice and
+the sites whose things are in it.
+
+Lattice says which namespace has a thing, and Dispatch which site a case is at and which projects there are. What they say is
+kept with the row, so that a list is one read of Seer's own store, and works while they are away. A row that nobody has placed
+yet is shown with the node's own, and :class:`Sorter` asks again. So nothing is ever in none.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from time import monotonic
+from typing import TYPE_CHECKING, Any
+
+import httpx
+
+from .db import loads
+
+if TYPE_CHECKING:
+    from .service import SeerService
+
+log = logging.getLogger("seer.projects")
+
+FRESH_S = 60.0  # how long what Dispatch or Lattice said of the projects is used again
+AGAIN_S = 60.0  # how often what couldn't be placed is tried again
+KEPT = 10_000  # things whose project is remembered
+TABLES = ("seer_answers", "seer_lessons", "seer_investigations")
+
+
+class Away(RuntimeError):
+    """A piece that would know didn't answer, so this isn't known yet."""
+
+
+class Projects:
+    def __init__(self, svc: SeerService) -> None:
+        self.svc = svc
+        self.own = svc.cfg.lattice.namespace
+        self.rows: list[dict[str, Any]] = self._with_own([])
+        self.read_at: float | None = None
+        self.wake = asyncio.Event()
+        self._things: dict[str, str | None] = {}
+
+    # -- which there are -------------------------------------------------------------------------------------
+    async def listed(self) -> list[dict[str, Any]]:
+        """Each project, this node's own first: those that Dispatch has work of, or without Dispatch those in Lattice. When
+        neither answers, those it had."""
+        if self.read_at is None or monotonic() - self.read_at > FRESH_S:
+            self.read_at = monotonic()
+            for read in (self._from_dispatch, self._from_lattice):
+                try:
+                    rows = await read()
+                except (httpx.HTTPError, KeyError, TypeError, ValueError) as e:
+                    log.warning("which projects there are is not known from here: %s: %s", type(e).__name__, e)
+                    continue
+                if rows:
+                    self.rows = self._with_own(rows)
+                    break
+        return self.rows
+
+    async def _from_dispatch(self) -> list[dict[str, Any]]:
+        link = self.svc.cfg.dispatch
+        if not link.url:
+            return []
+        r = await self.svc.links.client(link.url, link.token, 10).get("/api/projects", timeout=2)
+        if r.status_code == 404:  # one from before there were projects
+            return []
+        return [
+            {"name": str(p["name"]), "sites": [str(s) for s in p["sites"]], "exercise": bool(p["exercise"])}
+            for p in r.raise_for_status().json()
+        ]
+
+    async def _from_lattice(self) -> list[dict[str, Any]]:
+        link = self.svc.cfg.lattice
+        if not link.url:
+            return []
+        r = await self.svc.links.client(link.url, link.token, link.timeout).get("/api/")
+        return [{"name": str(n["name"]), "sites": [], "exercise": False} for n in r.raise_for_status().json()["namespaces"]]
+
+    def _with_own(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Nothing in Seer waits for a person, so nothing is ``open``."""
+        own = next((r for r in rows if r["name"] == self.own), {"name": self.own, "sites": [self.svc.cfg.site]})
+        rest = [r for r in rows if r["name"] != self.own]
+        return [own | {"exercise": False, "own": True, "open": 0, "urgent": 0},
+                *(r | {"own": False, "open": 0, "urgent": 0} for r in rest)]  # fmt: skip
+
+    async def where(self, project: str) -> tuple[str, list[str]]:
+        """SQL for a project's rows. What is in none of those listed is the node's own."""
+        others = [r["name"] for r in await self.listed() if not r["own"]]
+        if project != self.own:
+            return "project = ?", [project if project in others else ""]
+        if not others:
+            return "1 = 1", []
+        return f"(project IS NULL OR project NOT IN ({', '.join('?' * len(others))}))", others
+
+    # -- which one a row is part of ---------------------------------------------------------------------------
+    async def of(self, entities: list[str], case_id: str | None, said: str | None = None) -> str | None:
+        """By the things it is about, then by its case, then as whoever asked ``said``. None while a piece that would know is
+        away. About things in two projects, it is the node's own when that is one of them."""
+        try:
+            found = [p for e in entities if (p := await self._of_thing(e))]
+            if found:
+                return self.own if self.own in found else found[0]
+            if case_id and (p := await self._of_case(case_id)):
+                return p
+        except Away as e:
+            log.info("a row's project is not known yet: %s", e)
+            return None
+        return said or self.own
+
+    async def _of_thing(self, entity: str) -> str | None:
+        if not self.svc.cfg.lattice.url:
+            return None
+        if entity not in self._things:
+            try:
+                there = await self.svc.links.space_of(entity)
+            except (httpx.HTTPError, KeyError, ValueError) as e:
+                raise Away(f"Lattice: {type(e).__name__}: {e}") from e
+            if len(self._things) >= KEPT:
+                self._things.clear()
+            if there is None:
+                return None  # it can still come
+            self._things[entity] = there
+        return self._things[entity]
+
+    async def _of_case(self, case_id: str) -> str | None:
+        """The project of the site a case is at, or of the things it is about."""
+        from .investigate import PieceAway
+
+        if not self.svc.cfg.dispatch.url:
+            return None
+        try:
+            case = await self.svc.case(case_id)
+        except LookupError:
+            return None  # such as a lesson whose origin is something else
+        except PieceAway as e:
+            raise Away(str(e)) from e
+        site = (case.get("data") or {}).get("site")
+        for row in await self.listed():
+            if site in row["sites"]:
+                return str(row["name"])
+        its = [p for e in case.get("entities") or [] if (p := await self._of_thing(str(e)))]
+        return its[0] if its else None
+
+
+class Sorter:
+    """Places the rows that nobody has yet: a new lesson, one whose things changed, what was kept while Lattice was away, and once
+    everything from before there were projects."""
+
+    def __init__(self, svc: SeerService) -> None:
+        self.svc = svc
+
+    async def once(self) -> int:
+        """How many were placed."""
+        db, projects = self.svc.db, self.svc.projects
+        done = 0
+        for table in TABLES:
+            for r in db.query(f"SELECT * FROM {table} WHERE project IS NULL"):
+                if table == "seer_lessons":
+                    entities, case_id = loads(r["entities"]), r["origin"]
+                else:
+                    entities, case_id = loads(r["body"]).get("entities") or [], r["case_id"]
+                project = await projects.of(entities, case_id)
+                if project is None:
+                    return done  # a piece is away: all of them would wait for it
+                # unless it changed meanwhile
+                same = ("entities", r["entities"]) if table == "seer_lessons" else ("id", r["id"])
+                done += db.execute(f"UPDATE {table} SET project = ? WHERE id = ? AND project IS NULL AND {same[0]} = ?",
+                                   (project, r["id"], same[1]))  # fmt: skip
+        return done
+
+    async def run(self) -> None:
+        while True:
+            wake = self.svc.projects.wake
+            wake.clear()
+            try:
+                await self.once()
+            except Exception as e:  # sorting must never stop Seer
+                log.warning("could not sort by project, and will try again: %s: %s", type(e).__name__, e)
+            try:
+                await asyncio.wait_for(wake.wait(), AGAIN_S)
+            except TimeoutError:
+                continue

@@ -90,6 +90,13 @@ class Database:
             if outer:
                 self._conn.commit()
 
+    def add_column(self, table: str, column: str, kind: str) -> None:
+        """Bring a table from before it had this column up to date."""
+        with self.transaction() as cur:
+            cur.execute(f"SELECT * FROM {table} LIMIT 0")
+            if column not in {d[0] for d in cur.description}:
+                cur.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+
     def execute(self, sql: str, params: Sequence[Any] = ()) -> int:
         with self.transaction() as cur:
             cur.execute(self._sql(sql), tuple(params))

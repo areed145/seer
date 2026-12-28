@@ -7,17 +7,18 @@
 | `GET /` | The [terminal console](console.md), or a redirect to `/web` when it is off or not installed |
 | `GET /web` | The [web page](console.md#the-web-page) |
 | `GET`, `POST /terminal/session`, `/terminal/ws` | How the console's page signs in and runs; not for other callers |
-| `POST /ask` | `question`, `entities`, `context`, `case_id`, `asked_by`; returns the answer, with the `lessons` it cites and every lesson `recalled` (why it was picked, and whether it applies) |
+| `POST /ask` | `question`, `entities`, `context`, `case_id`, `asked_by`, and the `project` of whoever asks, for a question about no thing or case; returns the answer, with the `lessons` it cites and every lesson `recalled` (why it was picked, and whether it applies) |
 | `POST /drafts/alarm` | `text`, a sentence; returns the [draft alarm](../explanation/drafts.md): its `id` in Sigint (null when nothing to watch was found, so it wasn't saved), the `alarm`, each of its `conditions` as a form has it (`reading`, `kind`, `limit`, `lasting`, `not`, `about`, and what is `missing` or `guessed` in it), the form's fields that are `missing` or `guessed`, what was `left_out`, and Sigint's `note`. 422 without a text, 503 when the provider can't draft or its model is away, 502 when Lattice or Sigint is |
 | `POST /drafts/process` | `process`, its name in Dispatch, and `text`, a sentence; returns the [draft change](../explanation/drafts.md#how-cases-are-worked): whether it was `saved`, the process's `version`, all of its `steps`, the `changes` made (`do`, `step`, `about`, and which of `who`, `minutes`, `late` and `place` are `missing` or `guessed`), what was `left_out`, and Dispatch's `problems` and `warnings`. 404 for a process Dispatch doesn't have, 409 when a person has a draft of it or changed it meanwhile, 422 without a text for a process whose steps can't be changed, or when Dispatch can't keep the steps, 503 when the provider can't draft or its model is away, 502 when Dispatch is |
-| `GET /answers?case_id=&limit=` | Answers, newest first |
+| `GET /api/projects` | The [projects](../explanation/answers.md#one-project-at-a-time), this node's own first: `name` (a namespace in Lattice), `sites`, and whether it is an `exercise`. `open` is always 0, since nothing in Seer waits for a person |
+| `GET /answers?case_id=&project=&limit=` | Answers, newest first, all or of one project |
 | `GET /answers/{id}` | One answer |
 | `POST /investigations` | `case_id`, `asked_by`; looks into a case now, also one that was looked into before, and returns the [investigation](../explanation/investigations.md): its `hypotheses` (`cause`, `verdict`, `evidence`, `why`, `check`), all the `evidence` (`key`, `kind`, `source`, `ref`, `at`, `text`), what was `unread` and why, `weighing` while the model is still at it, and a `note` when no model weighed it. 404 for a case Dispatch doesn't have, 422 without `dispatch.url`, 502 when Dispatch is away |
-| `GET /investigations?case_id=&limit=` | Investigations, newest first |
+| `GET /investigations?case_id=&project=&limit=` | Investigations, newest first |
 | `GET /investigations/{id}` | One investigation |
 | `GET /cases/{id}/lessons?limit=` | What earlier cases taught that bears on [a case in Dispatch](../explanation/lessons.md#shown-on-the-next-case-like-it), best first, each with `why` it was picked. 404 when Dispatch has no such case, 422 without `dispatch.url`, 502 when Dispatch doesn't answer |
-| `GET /lessons?q=&entity=&limit=` | All lessons, or the ones that match |
-| `POST /lessons` | `title`, `body`, `tags`, `entities`, `origin` (called `source` before, which is still taken, and still sent beside it) |
+| `GET /lessons?q=&entity=&project=&limit=` | All lessons, or the ones that match |
+| `POST /lessons` | `title`, `body`, `tags`, `entities`, `project` as for a question, `origin` (called `source` before, which is still taken, and still sent beside it) |
 | `GET /lessons/{id}` | One lesson |
 | `PATCH /lessons/{id}` | Change any field |
 | `DELETE /lessons/{id}` | Forget it |
