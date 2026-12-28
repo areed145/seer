@@ -16,6 +16,15 @@
 | `GET /drafts/lessons/{id}` | One draft |
 | `POST /drafts/lessons/{id}/accept` | `by`, a person, and `title`, `body` or `tags` to change them; returns the lesson. 403 for an agent or a service, 409 when it isn't waiting |
 | `POST /drafts/lessons/{id}/decline` | `by`, a person, and `why`; returns the draft |
+| `GET /knowledge?project=&limit=` | [What is known](../explanation/knowledge.md): a page for each thing, those changed last first |
+| `GET /knowledge/{entity}` | One thing's page: `statements`, each with its `evidence` and `doubts`. 404 when there is none |
+| `GET /knowledge/{entity}/versions` | The page after each change a person made, newest first |
+| `POST /knowledge/{entity}/statements/{id}/confirm` | `by`, a person who says that a statement in doubt holds; returns the page. 403 for an agent or a service |
+| `POST /drafts/knowledge` | `entity`, `asked_by`; drafts how the thing's page should change, and returns the draft: `changes`, each `add`, `change` or `remove` with a `key`. 409 when there is nothing to go by, 503 without a model |
+| `GET /drafts/knowledge?state=&entity=&project=&limit=` | Drafts, newest first: those `waiting`, or `accepted`, `declined`, `nothing` or `any` |
+| `GET /drafts/knowledge/{id}` | One draft |
+| `POST /drafts/knowledge/{id}/accept` | `by`, a person; `words`, their own text for a change by its key; `without`, the keys to leave out. Returns the page. 403 for an agent or a service, 409 when it isn't waiting or the page changed under it |
+| `POST /drafts/knowledge/{id}/decline` | `by`, a person, and `why`; returns the draft |
 | `GET /answers?case_id=&project=&limit=` | Answers, newest first, all or of one project |
 | `GET /answers/{id}` | One answer |
 | `POST /investigations` | `case_id`, `asked_by`; looks into a case now, also one that was looked into before, and returns the [investigation](../explanation/investigations.md): its `hypotheses` (`cause`, `verdict`, `evidence`, `why`, `check`), all the `evidence` (`key`, `kind`, `source`, `ref`, `at`, `text`), what was `unread` and why, `weighing` while the model is still at it, and a `note` when no model weighed it. 404 for a case Dispatch doesn't have, 422 without `dispatch.url`, 502 when Dispatch is away |

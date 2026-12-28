@@ -233,6 +233,12 @@ def answer_view(a: Row) -> RenderableType:
             word = "cited" if x["id"] in a["lessons"] else "not cited" if x.get("applies", True) else "may not apply"
             out.append(Text.assemble((f"{word}  ", STATE[word]), (str(x.get("title")), INK), (f"  {x.get('why') or ''}", DIM)))
             out.append(dim(f"  {x['id']}"))
+    if a.get("known"):
+        out += [Text(""), heading("What was known")]
+        for x in a["known"]:
+            word = "cited" if x["cited"] else "not cited"
+            out.append(Text.assemble((f"{word}  ", STATE[word]), (str(x["text"]), INK), (f"  {x['doubt']}", WARN)))
+            out.append(dim(f"  {x['id']}"))
     if a.get("steps"):
         out += [Text(""), heading(f"Tool calls ({len(a['steps'])})")]
         for s in a["steps"]:
@@ -275,6 +281,54 @@ def draft_view(d: Row) -> RenderableType:
     return Group(*out, Text(""), grid(*about))
 
 
+def with_what(drafts: list[Row]) -> list[Row]:
+    """Each draft of a page with what it would change, in a line."""
+    return [d | {"change": "; ".join(c["text"] or f"remove: {c['was']}" for c in d["changes"])} for d in drafts]
+
+
+def with_doubts(pages: list[Row]) -> list[Row]:
+    """Each page with how much is on it, and how much of that is in doubt."""
+    doubted = [sum(1 for s in p["statements"] if s["doubts"]) for p in pages]
+    return [p | {"id": p["entity"], "known": len(p["statements"]), "in_doubt": n or None}
+            for p, n in zip(pages, doubted, strict=True)]  # fmt: skip
+
+
+def _lines(evidence: list[Row], doubts: Row | None = None) -> list[Text]:
+    out = []
+    for e in evidence:
+        out.append(Text.assemble((f"  {e['key']}  ", DIM), str(e["text"]), (f"  {e['source']} {clock(e.get('at'))}", DIM)))
+        if why := (doubts or {}).get(e["key"]):
+            out.append(Text(f"      {why}", style=WARN))
+    return out
+
+
+def page_view(p: Row) -> RenderableType:
+    """What is known about a thing: each statement by its number, with what it rests on."""
+    out: list[RenderableType] = [Text(str(p["name"]), style=f"bold {INK}")]
+    for n, s in enumerate(p["statements"], 1):
+        out += [Text(""), Text.assemble((f"{n}  ", ACCENT), str(s["text"])), *_lines(s["evidence"], s["doubts"])]
+    if not p["statements"]:
+        out.append(dim("nothing is on it any more"))
+    about = [(k, cell(k, p.get(k))) for k in ("entity", "version", "by", "updated") if p.get(k)]
+    return Group(*out, Text(""), grid(*about))
+
+
+def change_view(d: Row) -> RenderableType:
+    """How Seer would change a page: each change with what is there now and what it rests on."""
+    out: list[RenderableType] = [Text(str(d["name"]), style=f"bold {INK}")]
+    lines = {e["key"]: e for e in d["evidence"]}
+    for c in d["changes"]:
+        out += [Text(""), Text.assemble((f"{c['key']} {c['do']}  ", ACCENT), str(c["text"]))]
+        if c["was"]:
+            out.append(Text.assemble(("  now: ", DIM), str(c["was"])))
+        if c["why"]:
+            out.append(dim(f"  {c['why']}"))
+        out += _lines([lines[k] for k in c["evidence"]])
+    out += [dim(f"not looked at: {what} ({why})") for what, why in (d.get("unread") or {}).items()]
+    about = [(k, cell(k, d.get(k))) for k in ("entity", "model", "at", "id") if d.get(k)]
+    return Group(*out, Text(""), grid(*about))
+
+
 # -- the first page --
 def attention(info: Row) -> list[tuple[str, Text]]:
     """What needs a person, each with the list to open for it, if one has it. Empty when nothing does."""
@@ -284,6 +338,11 @@ def attention(info: Row) -> list[tuple[str, Text]]:
     out += [("", Text(f"{name} can't be reached: {why}", style=BAD)) for name, why in (info.get("unreachable") or {}).items()]
     if n := info.get("lesson_drafts"):
         out.append(("drafts", Text(f"{many(n, 'draft of a lesson waits', 'drafts of lessons wait')} for you", style=WARN)))
+    if n := info.get("knowledge_drafts"):
+        says = f"{many(n, 'change to what is known waits', 'changes to what is known wait')} for you"
+        out.append(("changes", Text(says, style=WARN)))
+    if n := info.get("pages_in_doubt"):
+        out.append(("known", Text(f"what is known about {many(n, 'thing', 'things')} is in doubt", style=WARN)))
     if not info["lessons"]:
         out.append(("lessons", Text("no lessons yet: answers have nothing to go on", style=WARN)))
     return out

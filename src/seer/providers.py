@@ -23,7 +23,9 @@ sites. You answer questions from the people and services that run it. You are gi
 before; cite each lesson you rely on by its id in square brackets, like [lsn_01ABC]. Each lesson says why it was
 picked; don't rely on one marked "may not apply" unless you can say why it does. Say plainly when the lessons don't
 cover the question. You never act on equipment: if something should change, say what and why, and say that the
-change must go through Helm with a person's approval. Keep answers short and specific."""
+change must go through Helm with a person's approval. What is known about a thing, when it is listed, was accepted by a
+person: cite each statement you rely on by its id in the same way, like [stm_01ABC], and say so when it is in doubt.
+Keep answers short and specific."""
 
 TOOLS = """You can call tools on the other pieces of the operations center, named <piece>__<tool>. Look things up
 rather than guessing: what an entity is and what it connects to (Lattice), what a detector or forecast says (Sigint),
@@ -111,6 +113,8 @@ class EchoProvider:
         use = [x for x in lessons if x.applies]
         lines = [f"{len(use)} lesson(s) may help:"] if use else ["No lessons match this question yet."]
         lines += [f"- [{x.id}] {x.title} (picked because {x.why})" for x in use]
+        if known := context.get("What is known about it"):
+            lines += ["What is known about it:", *(f"- {x.strip()}" for x in str(known).strip().splitlines())]
         lines += [f"- Not used: {x.title} ({x.why})" for x in lessons if not x.applies]
         return Reply("\n".join(lines), "echo", [x.id for x in use])
 

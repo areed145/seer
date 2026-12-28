@@ -15,6 +15,7 @@ flowchart LR
 
 - [Principle and scope](scope.md)
 - [Lessons](lessons.md): what Seer remembers and how it finds it.
+- [What is known](knowledge.md): a page for each thing, as it stands now.
 - [Answers and providers](answers.md): how an answer is made, and the model behind it.
 - [Methods](methods.md): the calculations Seer can run, and why no model does the math.
 - [Looking into each case](investigations.md): the facts and the possible causes Seer puts on a case as it opens.

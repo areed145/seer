@@ -15,8 +15,10 @@ What Seer doesn't cover yet, and the questions still open. Gaps that span pieces
 - **No Lattice tools.** Seer reads Lattice over HTTP to draft an alarm and to see what a case depends on. Lattice has no MCP
   server, so the model can't look up an entity while it answers
   ([relay#26](https://github.com/areed145/relay/issues/26)).
-- **Drafted lessons haven't met a real model.** Whether its drafts are worth a person's time is only known once one runs
+- **Drafts haven't met a real model.** Whether what Seer drafts, of a lesson or of what is known about a thing, is worth a person's time is only known once one runs
   ([relay#28](https://github.com/areed145/relay/issues/28)). An agent can still add a lesson over MCP with nobody's approval.
+- **What is known is about one thing at a time.** Nothing holds what is true of every thing of a kind, and a page stays behind when its thing is
+  merged into another in Lattice ([relay#599](https://github.com/areed145/relay/issues/599)).
 - **Few methods.** There are four, and Fuzer has 69 ([relay#514](https://github.com/areed145/relay/issues/514)). A result can't raise an
   alarm, because Sigint can't watch it yet.
 - **Keyword search only.** No embeddings, and no readers for manuals and procedures

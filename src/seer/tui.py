@@ -14,6 +14,7 @@ import contextlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, TypeVar
+from urllib.parse import quote
 
 from rich.console import RenderableType
 from rich.text import Text
@@ -130,6 +131,28 @@ LISTS: dict[str, List] = {
         C.draft_view,
         (("y", "accept", "accept"), ("d", "decline", "decline")),
     ),
+    "known": List(
+        "Known",
+        "/knowledge",
+        ("updated", "name", "known", "in_doubt", "by"),
+        ("updated", "name", "in_doubt"),
+        "nothing is known about a thing yet: a person accepts what Seer drafts",
+        500,
+        C.page_view,
+        (("h", "confirm", "still holds"),),
+        C.with_doubts,
+    ),
+    "changes": List(
+        "Changes",
+        "/drafts/knowledge",
+        ("at", "name", "change"),
+        ("at", "name"),
+        "no change to what is known waits for you",
+        100,
+        C.change_view,
+        (("y", "accept_change", "accept"), ("d", "decline_change", "decline")),
+        C.with_what,
+    ),
 }
 TABS = [HOME, *LISTS]
 CHANGES = {"ask", *(name for spec in LISTS.values() for _, name, _ in spec.keys)}  # what a read-only console leaves out
@@ -138,7 +161,7 @@ ANSWER_S = 900.0  # a model that looks things up on the other pieces can take mi
 
 HELP = f"""[b {ACCENT}]Keys[/]
 
-[b]1-4[/]    a tab, by its number
+[b]1-6[/]    a tab, by its number
 [b]\\[ ][/]    the tab before, the tab after
 [b]↑ ↓[/]    move; the row is in full below
 [b]tab[/]    to the detail below, and back
@@ -161,6 +184,10 @@ ACTS = f"""
        [b]n[/] a new one, [b]e[/] edit, [b]x[/] forget
 [b]Drafts[/]
        [b]y[/] accept it as a lesson, [b]d[/] decline it
+[b]Known[/]
+       [b]h[/] say that a statement in doubt holds
+[b]Changes[/]
+       [b]y[/] accept, all or some, [b]d[/] decline
 """
 PHONE = """
 On a phone, tap a tab, a row or a key,
@@ -654,6 +681,57 @@ class SeerConsole(Picking[None]):
                 self._send("POST", f"/drafts/lessons/{row['id']}/decline", dict(got), "declined, and never drafted again")
 
         self.push_screen(Ask("Decline this lesson?", str(row["title"]), "decline", fields), answered)
+
+    def action_accept_change(self) -> None:
+        if (row := self._row("changes")) is None:
+            return
+        was = {c["key"]: str(c["text"] or "remove") for c in row["changes"]}
+        fields = [Field(f"{c['key']} {c['do']}", "left out", value=was[c["key"]], long=bool(c["text"])) for c in row["changes"]]
+        fields.append(Field("by", "your name", True, self.person or ""))
+
+        def answered(got: dict[str, str] | None) -> None:
+            if got is None:
+                return
+            said = {c["key"]: got[f"{c['key']} {c['do']}"].strip() for c in row["changes"]}
+            words = {c["key"]: said[c["key"]] for c in row["changes"] if c["text"] and said[c["key"]] not in ("", c["text"])}
+            body = {"by": got["by"], "words": words, "without": [k for k, v in said.items() if not v]}
+            self._send("POST", f"/drafts/knowledge/{row['id']}/accept", body, "it is known now")
+
+        about = f"{row['name']}. Change the words if they aren't right, or empty a box to leave that change out."
+        self.push_screen(Ask("Accept these changes?", about, "accept", fields), answered)
+
+    def action_decline_change(self) -> None:
+        if (row := self._row("changes")) is None:
+            return
+        fields = [Field("why", "what is wrong with it"), Field("by", "your name", True, self.person or "")]
+
+        def answered(got: dict[str, str] | None) -> None:
+            if got is not None:
+                self._send("POST", f"/drafts/knowledge/{row['id']}/decline", dict(got), "declined: nothing is changed")
+
+        self.push_screen(Ask("Decline these changes?", str(row["name"]), "decline", fields), answered)
+
+    def action_confirm(self) -> None:
+        if (row := self._row("known")) is None:
+            return
+        doubted = [n for n, s in enumerate(row["statements"], 1) if s["doubts"]]
+        if not doubted:
+            self.notify("nothing about it is in doubt", timeout=5)
+            return
+        fields = [Field("statement", "its number", True, str(doubted[0])), Field("by", "your name", True, self.person or "")]
+
+        def answered(got: dict[str, str] | None) -> None:
+            if got is None:
+                return
+            if got["statement"] not in map(str, doubted):
+                self.notify(f"no statement {got['statement']} is in doubt", severity="error", timeout=12, markup=False)
+                return
+            its = row["statements"][int(got["statement"]) - 1]["id"]
+            path = f"/knowledge/{quote(row['entity'], safe='')}/statements/{its}/confirm"
+            self._send("POST", path, {"by": got["by"]}, "it holds, on your word")
+
+        says = "\n".join(f"{n}  {row['statements'][n - 1]['text']}" for n in doubted)
+        self.push_screen(Ask("Which statement still holds?", says, "it holds", fields), answered)
 
     @work(group="act")
     async def _send(self, method: str, path: str, body: Row | None, says: str) -> None:

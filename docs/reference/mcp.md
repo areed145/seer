@@ -19,6 +19,8 @@ claude mcp add seer -- seer mcp -c /etc/seer/seer.yaml
 | `search_lessons` | Lessons that bear on a question, best first, all or of one `project` |
 | `lessons_for_case` | What earlier cases taught that bears on a Dispatch case, each with why it was picked |
 | `draft_lesson` | Draft what a closed case taught, for a person to accept, which no agent can |
+| `get_knowledge` | [What is known](../explanation/knowledge.md) about a thing, by its Lattice id, or null |
+| `draft_knowledge` | Draft what is known about a thing, for a person to accept, which no agent can |
 | `lesson_drafts` | The drafts that wait for a person. They aren't lessons yet |
 | `add_lesson` | Remember something learned |
 | `get_lesson` | One lesson |

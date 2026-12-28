@@ -96,6 +96,19 @@ def build_server(svc: SeerService) -> Any:
         return [d.model_dump(mode="json") for d in svc.lesson_drafts.all(limit=limit, where=its)]
 
     @mcp.tool
+    def get_knowledge(entity: str) -> dict[str, Any] | None:
+        """What is known about a thing as it stands now, by its Lattice id: statements a person accepted, each with its
+        evidence. One with doubts rests on something that no longer holds. Null when there is no page yet."""
+        page = svc.pages.find(entity)
+        return page.model_dump(mode="json") if page else None
+
+    @mcp.tool
+    async def draft_knowledge(entity: str) -> dict[str, Any]:
+        """Draft what is known about a thing from its lessons, cases and documents. It counts in no answer until a person
+        accepts it, which no agent can."""
+        return (await svc.pages.draft(entity, asked_by="agent:mcp")).model_dump(mode="json")
+
+    @mcp.tool
     def add_lesson(title: str, body: str, tags: list[str] | None = None, entities: list[str] | None = None,
                    origin: str | None = None, source: str | None = None) -> dict[str, Any]:
         """Remember something learned. origin is where it came from, such as a Dispatch case id. source is its old name."""

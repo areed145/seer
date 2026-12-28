@@ -28,6 +28,7 @@ from .lesson_drafts import LessonDrafter, LessonDrafts
 from .methods import Reading, Register, Result
 from .models import AlarmDraft, Answer, Evidence, Investigation, Lesson, ProcessDraft, RecalledLesson
 from .neighbors import Toolbox
+from .pages import KNOWN, PageKeeper, Pages
 from .process_drafts import ProcessDrafter
 from .providers import Filled, Provider, build_provider, fill
 from .recall import Connections, began, context_alarm, context_root, recall
@@ -63,6 +64,8 @@ class SeerService:
         db.script(LEARNED)
         self.knowledge = Knowledge(db)
         self.lesson_drafts = LessonDrafts(self)
+        self.pages = Pages(self)
+        self.me = f"agent:{cfg.dispatch.agent}"
         for table in TABLES:
             db.add_column(table, "project", "TEXT")
         self.outbox = Outbox(db, bus, domain="agents")
@@ -85,6 +88,8 @@ class SeerService:
         self.unfinished()
         if self.cfg.investigate:
             self._tasks.append(asyncio.create_task(Investigator(self).run(), name="seer-investigator"))
+        if self.cfg.draft_knowledge or self.cfg.dossier.url:
+            self._tasks.append(asyncio.create_task(PageKeeper(self).run(), name="seer-pages"))
         if self.cfg.draft_lessons:
             self._tasks.append(asyncio.create_task(LessonDrafter(self).run(), name="seer-lesson-drafter"))
 
@@ -104,9 +109,12 @@ class SeerService:
         await self.bus.close()
 
     def info(self) -> dict[str, Any]:
+        pages = self.pages.all(10_000)
         return {"site": self.cfg.site, "relay": self.cfg.relay.enabled, "connected": self.bus.connected,
                 "provider": self.provider.name, "lessons": len(self.knowledge.all(10_000)),
                 "methods": len(self.methods.all()), "lesson_drafts": self.lesson_drafts.waiting(),
+                "pages": len(pages), "pages_in_doubt": sum(1 for p in pages if any(s.doubts for s in p.statements)),
+                "knowledge_drafts": self.pages.waiting(),
                 "dispatch": self.cfg.dispatch.url is not None, "investigates": self.cfg.investigate is not None,
                 "learns": self.cfg.dispatch.url is not None and self.cfg.dispatch.learn,
                 "unsent_events": self.outbox.unsent(),
@@ -128,9 +136,12 @@ class SeerService:
 
     def update_lesson(self, lesson_id: str, actor: str = "api", **fields: Any) -> Lesson:
         with self.db.transaction():
+            about = self.knowledge.get(lesson_id).entities
             lesson = self.knowledge.update(lesson_id, **fields)
             self.outbox.record("lesson.updated", lesson.id, {"lesson_id": lesson.id, "title": lesson.title},
                                entities=lesson.entities, actor=actor)
+            for e in about:  # a page can rest on it
+                self.pages.check(e)
         self.projects.wake.set()
         return lesson
 
@@ -140,6 +151,8 @@ class SeerService:
             self.knowledge.delete(lesson_id)
             self.outbox.record("lesson.removed", lesson_id, {"lesson_id": lesson_id}, entities=lesson.entities,
                                actor=actor)
+            for e in lesson.entities:
+                self.pages.check(e)
 
     async def lessons_for(self, case_id: str, limit: int = 5) -> list[RecalledLesson]:
         """What earlier cases taught that bears on this one, best first, without asking the model."""
@@ -175,9 +188,12 @@ class SeerService:
         return list(await asyncio.gather(*map(one, entities))) if self.cfg.lattice.url else entities
 
     async def projects_listed(self) -> list[dict[str, Any]]:
-        """The projects, each with how many drafts of a lesson wait for a person."""
-        rows = await self.projects.listed()
-        return [r | {"open": self.lesson_drafts.waiting(await self.projects.where(r["name"]))} for r in rows]
+        """The projects, each with how many drafts wait for a person: of lessons, and of what is known about a thing."""
+        out = []
+        for r in await self.projects.listed():
+            its = await self.projects.where(r["name"])
+            out.append(r | {"open": self.lesson_drafts.waiting(its) + self.pages.waiting(its)})
+        return out
 
     # -- methods ---------------------------------------------------------------------------------------------
     async def history(self, tags: list[str], since: str) -> dict[str, list[Reading]]:
@@ -222,10 +238,17 @@ class SeerService:
             ctx.setdefault("case_id", case_id)
         if entities:
             ctx.setdefault("entities", ", ".join(entities))
+        ctx.pop(KNOWN, None)
+        known = self.pages.known(list(entities or []))
+        if known:
+            ctx[KNOWN] = "".join(f"\n  [{s.id}] {p.name}: {s.text}"
+                                 + (f" (in doubt: {'; '.join(s.doubts.values())})" if s.doubts else "") for p, s in known)
         reply = await self.provider.answer(question, lessons, ctx, tools=self.tools or None)
         place = await self.projects.of(list(entities or []), case_id, project)
         ans = Answer(id=f"ans_{new_id()}", question=question, text=reply.text, lessons=reply.cited,
                      recalled=[{"id": x.id, "title": x.title, "why": x.why, "applies": x.applies} for x in lessons],
+                     known=[{"id": s.id, "entity": p.entity, "text": s.text, "doubt": "; ".join(s.doubts.values()),
+                             "cited": s.id in reply.text} for p, s in known],
                      entities=list(entities or []), case_id=case_id, project=place, model=reply.model, usage=reply.usage,
                      steps=reply.steps, asked_by=asked_by, at=now())
         with self.db.transaction():

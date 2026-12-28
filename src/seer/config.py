@@ -56,6 +56,14 @@ class RelayLink(Model):
     timeout: float = 15.0
 
 
+class DossierLink(Model):
+    """Read what documents say about a thing, for its page. Off unless ``url`` is set."""
+
+    url: str | None = None
+    token: Secret = None
+    timeout: float = 15.0
+
+
 class InvestigateConfig(Model):
     """Look into each case as it opens in Dispatch, without being asked. Off without this section."""
 
@@ -85,6 +93,19 @@ class DraftLessonsConfig(Model):
         return v
 
 
+class DraftKnowledgeConfig(Model):
+    """Draft what is known about a thing when a lesson or a document about it is new, for a person to accept. Off without it."""
+
+    every: str = Field("1h", description="How often to look for something new")
+    hourly: int = Field(4, ge=1, description="The most things in an hour, because each is a question to the model")
+
+    @field_validator("every")
+    @classmethod
+    def _duration(cls, v: str) -> str:
+        parse_duration(v)
+        return v
+
+
 class Config(NodeConfig):
     provider: dict[str, Any] = Field(default_factory=lambda: {"type": "echo"})
     lessons_per_answer: int = Field(5, ge=0, le=50)
@@ -95,6 +116,8 @@ class Config(NodeConfig):
     relay_api: RelayLink = Field(default_factory=RelayLink)
     investigate: InvestigateConfig | None = None
     draft_lessons: DraftLessonsConfig | None = None
+    dossier: DossierLink = Field(default_factory=DossierLink)
+    draft_knowledge: DraftKnowledgeConfig | None = None
     neighbors: list[Neighbor] = Field(default_factory=list, description="MCP servers of the other pieces, as tools")
 
     @model_validator(mode="after")
