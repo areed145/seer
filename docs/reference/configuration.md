@@ -24,6 +24,7 @@ sigint: {url: "http://sigint.local:8000", token: "${SEER_SIGINT_TOKEN}", timeout
 helm: {url: "http://helm.local:8102", token: "${SEER_HELM_TOKEN}"}               # optional: which commands came before a case
 relay_api: {url: "http://relay.local:8096", token: "${RELAY_TOKEN}"}             # optional: mode changes, settings and last values, and without dispatch which projects are exercises
 investigate: {priority: normal, look_back: 24h, within: 1h, hourly: 12}          # look into each new case; off without it
+draft_lessons: {priority: normal, within: 24h, hourly: 6}                        # draft a lesson from each closed case; off without it
 neighbors:                               # MCP servers Seer reads while it answers; see Tools over the other pieces
   - {name: dispatch, url: "http://dispatch.local:8101/mcp", tools: [list_processes, get_case, open_cases, my_work]}
   - {name: helm, url: "http://helm.local:8103/mcp", token: "${SEER_HELM_TOKEN}", tools: [policies, preview, request_command, get_command, pending_commands]}
@@ -39,6 +40,15 @@ neighbors:                               # MCP servers Seer reads while it answe
 | `look_back` | How long before the case commands, mode changes and changed settings count |
 | `within` | A case that opened longer ago than this is left alone, such as those already open when you turn this on |
 | `hourly` | The most cases in an hour that Seer looks into by itself, because each is a question to the model. A look that someone asks for doesn't count. The rest wait their turn while they are within `within` |
+
+`draft_lessons` turns on [drafting a lesson](../explanation/lessons.md#drafted-from-a-closed-case) from each case that closes, and needs `dispatch.url` and a
+provider with a model:
+
+| Key | Means |
+|---|---|
+| `priority` | The least a case needs |
+| `within` | A case that closed longer ago than this is left alone |
+| `hourly` | The most cases in an hour that Seer asks the model about by itself. The rest wait their turn while they are within `within` |
 
 | Variable | Sets |
 |---|---|

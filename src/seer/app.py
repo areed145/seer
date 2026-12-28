@@ -10,7 +10,7 @@ import logging
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import RedirectResponse
@@ -21,6 +21,7 @@ from .config import Config
 from .db import Database
 from .drafts import DraftError
 from .investigate import PieceAway
+from .lesson_drafts import DecidedError
 from .node import guard, make_bus, mount_basics
 from .process_drafts import TakenError
 from .providers import CannotFill
@@ -71,6 +72,23 @@ class LessonIn(BaseModel):
     entities: list[str] = Field(default_factory=list)
     origin: str | None = ORIGIN
     project: str | None = LOOKING
+
+
+class DraftLessonIn(BaseModel):
+    case_id: str = Field(description="The id in Dispatch of a case that has closed")
+    asked_by: str = "api"
+
+
+class AcceptIn(BaseModel):
+    by: str = Field(description="The person who accepts it", examples=["adam"])
+    title: str | None = Field(None, description="In the person's own words. Without it, as it was drafted")
+    body: str | None = Field(None, description="In the person's own words. Without it, as it was drafted")
+    tags: list[str] | None = None
+
+
+class DeclineIn(BaseModel):
+    by: str = Field(description="The person who declines it", examples=["adam"])
+    why: str = ""
 
 
 class LessonPatch(BaseModel):
@@ -146,8 +164,8 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
 
     @app.get("/api/projects", dependencies=g)
     async def projects() -> list[dict[str, Any]]:
-        """The projects Seer has answers and lessons of, this node's own first. Nothing in Seer waits, so ``open`` is 0."""
-        return await svc.projects.listed()
+        """The projects Seer has answers and lessons of, this node's own first. ``open`` is how many drafts wait for a person."""
+        return await svc.projects_listed()
 
     @app.post("/ask", dependencies=g)
     async def ask(body: AskIn) -> dict[str, Any]:
@@ -182,6 +200,55 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
             raise HTTPException(409, str(e)) from e
         except DraftError as e:
             raise HTTPException(502, str(e)) from e
+
+    @app.post("/drafts/lessons", dependencies=g, status_code=201)
+    async def draft_lesson(body: DraftLessonIn) -> dict[str, Any]:
+        """Draft what a closed case taught, for a person to accept. Its ``state`` is ``nothing`` when there is no lesson in it."""
+        try:
+            return (await svc.lesson_drafts.draft(body.case_id, asked_by=body.asked_by)).model_dump(mode="json")
+        except LookupError as e:
+            raise HTTPException(404, str(e)) from e
+        except DecidedError as e:
+            raise HTTPException(409, str(e)) from e
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        except TimeoutError as e:
+            raise HTTPException(503, "the model took too long") from e
+        except CannotFill as e:
+            raise HTTPException(503, str(e)) from e
+        except PieceAway as e:
+            raise HTTPException(502, str(e)) from e
+
+    @app.get("/drafts/lessons", dependencies=g)
+    async def lesson_drafts(state: Literal["waiting", "accepted", "declined", "nothing", "any"] = "waiting",
+                            case_id: str | None = None, project: Project = None,
+                            limit: int = Query(50, ge=1, le=500)) -> list[dict[str, Any]]:
+        """Drafts of lessons, newest first. No answer uses one."""
+        rows = svc.lesson_drafts.all(None if state == "any" else state, case_id, limit, await of(project))
+        return [d.model_dump(mode="json") for d in rows]
+
+    @app.get("/drafts/lessons/{draft_id}", dependencies=g)
+    async def lesson_draft(draft_id: str) -> dict[str, Any]:
+        return dict(found(lambda: svc.lesson_drafts.get(draft_id).model_dump(mode="json")))
+
+    def decided(fn: Any) -> Any:
+        try:
+            return found(fn)
+        except PermissionError as e:
+            raise HTTPException(403, str(e)) from e
+        except DecidedError as e:
+            raise HTTPException(409, str(e)) from e
+
+    @app.post("/drafts/lessons/{draft_id}/accept", dependencies=g)
+    async def accept_lesson(draft_id: str, body: AcceptIn) -> dict[str, Any]:
+        """Make a draft a lesson, and return the lesson. 403 for an agent, 409 when the draft isn't waiting."""
+        does = svc.lesson_drafts.accept
+        return dict(decided(lambda: does(draft_id, **body.model_dump()).model_dump(mode="json")))
+
+    @app.post("/drafts/lessons/{draft_id}/decline", dependencies=g)
+    async def decline_lesson(draft_id: str, body: DeclineIn) -> dict[str, Any]:
+        """Its case is never drafted from again. 403 for an agent, 409 when the draft isn't waiting."""
+        return dict(decided(lambda: svc.lesson_drafts.decline(draft_id, body.by, body.why).model_dump(mode="json")))
 
     @app.get("/answers", dependencies=g)
     async def answers(case_id: str | None = None, project: Project = None,

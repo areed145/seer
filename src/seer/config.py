@@ -71,6 +71,20 @@ class InvestigateConfig(Model):
         return v
 
 
+class DraftLessonsConfig(Model):
+    """Draft a lesson from each case that closes in Dispatch, for a person to accept. Off without this section."""
+
+    priority: Literal["low", "normal", "high", "urgent"] = Field("normal", description="The least a case needs")
+    within: str = Field("24h", description="A case that closed longer ago than this is left alone")
+    hourly: int = Field(6, ge=1, description="The most cases in an hour, because each is a question to the model")
+
+    @field_validator("within")
+    @classmethod
+    def _duration(cls, v: str) -> str:
+        parse_duration(v)
+        return v
+
+
 class Config(NodeConfig):
     provider: dict[str, Any] = Field(default_factory=lambda: {"type": "echo"})
     lessons_per_answer: int = Field(5, ge=0, le=50)
@@ -80,12 +94,15 @@ class Config(NodeConfig):
     helm: HelmLink = Field(default_factory=HelmLink)
     relay_api: RelayLink = Field(default_factory=RelayLink)
     investigate: InvestigateConfig | None = None
+    draft_lessons: DraftLessonsConfig | None = None
     neighbors: list[Neighbor] = Field(default_factory=list, description="MCP servers of the other pieces, as tools")
 
     @model_validator(mode="after")
     def _cases(self) -> Self:
         if self.investigate and not self.dispatch.url:
             raise ValueError("investigate needs dispatch.url: the cases are Dispatch's")
+        if self.draft_lessons and not self.dispatch.url:
+            raise ValueError("draft_lessons needs dispatch.url: the cases are Dispatch's")
         return self
 
 

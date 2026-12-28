@@ -260,6 +260,21 @@ def lesson_view(x: Row) -> RenderableType:
     return Group(Text(str(x["title"]), style=f"bold {INK}"), Text(""), prose(str(x["body"])), Text(""), grid(*about))
 
 
+def draft_view(d: Row) -> RenderableType:
+    """A draft of a lesson: what to do next time, and the evidence that each part rests on."""
+    out: list[RenderableType] = [Text(str(d["title"]), style=f"bold {INK}")]
+    rests = d.get("rests_on") or {}
+    for part, says in (("next_time", "Next time"), ("happened", "What happened"), ("why", "Why")):
+        if d.get(part):
+            out += [Text(""), heading(says), Text.assemble(str(d[part]), (f"  {', '.join(rests.get(part) or [])}", DIM))]
+    out += [Text(""), heading("Evidence")]
+    for e in d["evidence"]:
+        out.append(Text.assemble((f"{e['key']}  ", DIM), str(e["text"]), (f"  {e['source']} {clock(e.get('at'))}", DIM)))
+    out += [dim(f"not looked at: {what} ({why})") for what, why in (d.get("unread") or {}).items()]
+    about = [(k, cell(k, d.get(k))) for k in ("case_id", "tags", "entities", "model", "at", "id") if d.get(k)]
+    return Group(*out, Text(""), grid(*about))
+
+
 # -- the first page --
 def attention(info: Row) -> list[tuple[str, Text]]:
     """What needs a person, each with the list to open for it, if one has it. Empty when nothing does."""
@@ -267,6 +282,8 @@ def attention(info: Row) -> list[tuple[str, Text]]:
     if info.get("relay") and not info.get("connected"):
         out.append(("", Text("not connected to Relay: nobody hears about answers and lessons", style=BAD)))
     out += [("", Text(f"{name} can't be reached: {why}", style=BAD)) for name, why in (info.get("unreachable") or {}).items()]
+    if n := info.get("lesson_drafts"):
+        out.append(("drafts", Text(f"{many(n, 'draft of a lesson waits', 'drafts of lessons wait')} for you", style=WARN)))
     if not info["lessons"]:
         out.append(("lessons", Text("no lessons yet: answers have nothing to go on", style=WARN)))
     return out

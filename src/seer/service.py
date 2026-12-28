@@ -24,8 +24,9 @@ from .investigate import SAID, STOPPED, Investigator, PieceAway, look, weigh
 from .knowledge import Knowledge
 from .learn import DDL as LEARNED
 from .learn import Learner
+from .lesson_drafts import LessonDrafter, LessonDrafts
 from .methods import Reading, Register, Result
-from .models import AlarmDraft, Answer, Investigation, Lesson, ProcessDraft, RecalledLesson
+from .models import AlarmDraft, Answer, Evidence, Investigation, Lesson, ProcessDraft, RecalledLesson
 from .neighbors import Toolbox
 from .process_drafts import ProcessDrafter
 from .providers import Filled, Provider, build_provider, fill
@@ -61,6 +62,7 @@ class SeerService:
         db.script(DDL)
         db.script(LEARNED)
         self.knowledge = Knowledge(db)
+        self.lesson_drafts = LessonDrafts(self)
         for table in TABLES:
             db.add_column(table, "project", "TEXT")
         self.outbox = Outbox(db, bus, domain="agents")
@@ -83,6 +85,8 @@ class SeerService:
         self.unfinished()
         if self.cfg.investigate:
             self._tasks.append(asyncio.create_task(Investigator(self).run(), name="seer-investigator"))
+        if self.cfg.draft_lessons:
+            self._tasks.append(asyncio.create_task(LessonDrafter(self).run(), name="seer-lesson-drafter"))
 
     async def connect(self) -> None:
         await self.bus.start()
@@ -102,7 +106,7 @@ class SeerService:
     def info(self) -> dict[str, Any]:
         return {"site": self.cfg.site, "relay": self.cfg.relay.enabled, "connected": self.bus.connected,
                 "provider": self.provider.name, "lessons": len(self.knowledge.all(10_000)),
-                "methods": len(self.methods.all()),
+                "methods": len(self.methods.all()), "lesson_drafts": self.lesson_drafts.waiting(),
                 "dispatch": self.cfg.dispatch.url is not None, "investigates": self.cfg.investigate is not None,
                 "learns": self.cfg.dispatch.url is not None and self.cfg.dispatch.learn,
                 "unsent_events": self.outbox.unsent(),
@@ -110,10 +114,12 @@ class SeerService:
 
     # -- lessons ---------------------------------------------------------------------------------------------
     def add_lesson(self, title: str, body: str, *, tags: list[str] | None = None, entities: list[str] | None = None,
-                   origin: str | None = None, project: str | None = None, actor: str = "api") -> Lesson:
+                   origin: str | None = None, project: str | None = None, evidence: list[Evidence] | None = None,
+                   lesson_id: str | None = None, actor: str = "api") -> Lesson:
         """Without ``project``, it is found out a moment later (:class:`~.by_project.Sorter`)."""
         with self.db.transaction():
-            lesson = self.knowledge.add(title, body, tags=tags, entities=entities, origin=origin, project=project)
+            lesson = self.knowledge.add(title, body, tags=tags, entities=entities, origin=origin, project=project,
+                                        evidence=evidence, lesson_id=lesson_id)
             said = {"lesson_id": lesson.id, "title": title, "tags": lesson.tags, "origin": origin, "source": origin}
             said |= {"namespace": project} if project else {}
             self.outbox.record("lesson.added", lesson.id, said, entities=lesson.entities, actor=actor)
@@ -157,6 +163,21 @@ class SeerService:
         except (httpx.HTTPError, ValueError) as e:
             raise PieceAway(f"Dispatch didn't answer: {e}") from e
         return case
+
+    async def names(self, entities: list[str]) -> list[str]:
+        """What Lattice calls things. One that has no name, or when Lattice is away, keeps its id."""
+        async def one(e: str) -> str:
+            try:
+                return str((await self.links.of_entity(e)).raise_for_status().json()["name"] or e)
+            except (httpx.HTTPError, LookupError, TypeError, ValueError):
+                return e
+
+        return list(await asyncio.gather(*map(one, entities))) if self.cfg.lattice.url else entities
+
+    async def projects_listed(self) -> list[dict[str, Any]]:
+        """The projects, each with how many drafts of a lesson wait for a person."""
+        rows = await self.projects.listed()
+        return [r | {"open": self.lesson_drafts.waiting(await self.projects.where(r["name"]))} for r in rows]
 
     # -- methods ---------------------------------------------------------------------------------------------
     async def history(self, tags: list[str], since: str) -> dict[str, list[Reading]]:

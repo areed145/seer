@@ -120,6 +120,16 @@ LISTS: dict[str, List] = {
         C.lesson_view,
         (("n", "new_lesson", "new"), ("e", "edit_lesson", "edit"), ("x", "forget", "forget")),
     ),
+    "drafts": List(
+        "Drafts",
+        "/drafts/lessons",
+        ("at", "title", "next_time", "case_id"),
+        ("at", "title"),
+        "no draft of a lesson waits for you",
+        100,
+        C.draft_view,
+        (("y", "accept", "accept"), ("d", "decline", "decline")),
+    ),
 }
 TABS = [HOME, *LISTS]
 CHANGES = {"ask", *(name for spec in LISTS.values() for _, name, _ in spec.keys)}  # what a read-only console leaves out
@@ -128,7 +138,7 @@ ANSWER_S = 900.0  # a model that looks things up on the other pieces can take mi
 
 HELP = f"""[b {ACCENT}]Keys[/]
 
-[b]1-3[/]    a tab, by its number
+[b]1-4[/]    a tab, by its number
 [b]\\[ ][/]    the tab before, the tab after
 [b]↑ ↓[/]    move; the row is in full below
 [b]tab[/]    to the detail below, and back
@@ -149,6 +159,8 @@ ACTS = f"""
        [b]l[/] keep it as a lesson
 [b]Lessons[/]
        [b]n[/] a new one, [b]e[/] edit, [b]x[/] forget
+[b]Drafts[/]
+       [b]y[/] accept it as a lesson, [b]d[/] decline it
 """
 PHONE = """
 On a phone, tap a tab, a row or a key,
@@ -618,6 +630,30 @@ class SeerConsole(Picking[None]):
                 self._send("DELETE", f"/lessons/{row['id']}", None, "lesson forgotten")
 
         self.push_screen(Ask("Forget this lesson? It can't be brought back.", str(row["title"]), "forget", []), answered)
+
+    def action_accept(self) -> None:
+        if (row := self._row("drafts")) is None:
+            return
+        fields = [Field("title", "in a few words", True, str(row["title"])),
+                  Field("body", "", True, str(row["body"]), long=True),
+                  Field("by", "your name", True, self.person or "")]  # fmt: skip
+
+        def answered(got: dict[str, str] | None) -> None:
+            if got is not None:
+                self._send("POST", f"/drafts/lessons/{row['id']}/accept", dict(got), "it is a lesson now")
+
+        self.push_screen(Ask("Accept this lesson?", "Change the words first if they aren't right.", "accept", fields), answered)
+
+    def action_decline(self) -> None:
+        if (row := self._row("drafts")) is None:
+            return
+        fields = [Field("why", "what is wrong with it"), Field("by", "your name", True, self.person or "")]
+
+        def answered(got: dict[str, str] | None) -> None:
+            if got is not None:
+                self._send("POST", f"/drafts/lessons/{row['id']}/decline", dict(got), "declined, and never drafted again")
+
+        self.push_screen(Ask("Decline this lesson?", str(row["title"]), "decline", fields), answered)
 
     @work(group="act")
     async def _send(self, method: str, path: str, body: Row | None, says: str) -> None:

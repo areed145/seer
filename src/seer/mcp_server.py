@@ -25,7 +25,7 @@ def build_server(svc: SeerService) -> Any:
     async def list_projects() -> list[dict[str, Any]]:
         """The projects Seer has answers and lessons of: the namespace in Lattice (name), its sites, and whether it is an exercise
         (not real)."""
-        return await svc.projects.listed()
+        return await svc.projects_listed()
 
     @mcp.tool
     async def ask(question: str, entities: list[str] | None = None, case_id: str | None = None,
@@ -82,6 +82,18 @@ def build_server(svc: SeerService) -> Any:
     async def lessons_for_case(case_id: str, limit: int = 5) -> list[dict[str, Any]]:
         """What earlier cases taught that bears on a Dispatch case, best first, each with why it was picked."""
         return [x.model_dump(mode="json") for x in await svc.lessons_for(case_id, limit)]
+
+    @mcp.tool
+    async def draft_lesson(case_id: str) -> dict[str, Any]:
+        """Draft what a closed Dispatch case taught, each part with its evidence. It counts in no answer until a person
+        accepts it, which no agent can. state is nothing when there is no lesson in the case."""
+        return (await svc.lesson_drafts.draft(case_id, asked_by="agent:mcp")).model_dump(mode="json")
+
+    @mcp.tool
+    async def lesson_drafts(project: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
+        """Drafts of lessons that wait for a person, newest first. They aren't lessons yet: don't rely on them."""
+        its = await svc.projects.where(project) if project else ("1 = 1", [])
+        return [d.model_dump(mode="json") for d in svc.lesson_drafts.all(limit=limit, where=its)]
 
     @mcp.tool
     def add_lesson(title: str, body: str, tags: list[str] | None = None, entities: list[str] | None = None,
