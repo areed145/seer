@@ -42,6 +42,9 @@ List read tools only, plus Helm's `preview` and `request_command`. A tool that i
 the model, and a call to it is refused. A neighbor that can't be reached is skipped (Seer answers without it) and
 shows under `unreachable` in `GET /api/info`; Seer tries it again after a restart.
 
+Seer's own [methods](methods.md) are offered beside them as `method__<name>`, also without any neighbor. So no neighbor can be named
+`method`.
+
 ## The loop
 
 Claude gets the lessons, the question and its context (the case id and entities when there are any), and the
@@ -53,7 +56,8 @@ The prompt carries the rules learned from Fuzer's assistant: look things up rath
 came from, say what could not be found, lead with the answer and end with checks for the person responsible, and
 never offer to do more (nobody can reply to an answer kept on a case).
 
-Every answer keeps `steps`: each tool call with its arguments, whether it worked, and how long it took. The
+Every answer keeps `steps`: each tool call with its arguments, whether it worked, and how long it took. A method's has its whole
+`result` too. The
 `agents.<site>.answer.given` event lists the tools used.
 
 ## Commands wait for a person

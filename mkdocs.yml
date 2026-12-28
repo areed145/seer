@@ -87,6 +87,7 @@ nav:
       - Work Dispatch tasks: how-to/work-dispatch-tasks.md
       - Give Seer tools: how-to/give-seer-tools.md
       - Add a provider: how-to/add-a-provider.md
+      - Add a method: how-to/add-a-method.md
   - Reference:
       - reference/index.md
       - Console: reference/console.md
@@ -100,6 +101,7 @@ nav:
       - Principle and scope: explanation/scope.md
       - Lessons: explanation/lessons.md
       - Answers and providers: explanation/answers.md
+      - Methods: explanation/methods.md
       - Looking into each case: explanation/investigations.md
       - Drafts: explanation/drafts.md
       - Tools over the other pieces: explanation/tools.md

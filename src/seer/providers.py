@@ -39,6 +39,12 @@ Your answer is kept on a record that nobody can reply to: lead with the answer, 
 checks or decisions for the person responsible. Never offer to do more or ask a question."""
 
 
+METHODS = """You have methods, named method__<name>. Every number you work out has to come from one: never fit a curve, project a
+trend or do other math yourself, and never fill in an input you weren't given or didn't look up. Give a method a historian tag
+instead of copying readings. When you quote a result, name the method, what it was worked out from and its range if it has
+one. When a method refuses, say what is missing. If no method does what is asked, say so instead of estimating."""
+
+
 @dataclass
 class Reply:
     text: str
@@ -138,8 +144,13 @@ class AnthropicProvider:
     async def answer(self, question: str, lessons: list[RecalledLesson], context: dict[str, Any], *,
                      tools: Toolbox | None = None) -> Reply:
         specs = await tools.specs() if tools else []
+        system = SYSTEM
+        if tools and tools.neighbors:
+            system += "\n\n" + TOOLS
+        if tools and tools.methods:
+            system += "\n\n" + METHODS
         kw: dict[str, Any] = {
-            "model": self.model, "max_tokens": self.max_tokens, "system": SYSTEM + ("\n\n" + TOOLS if specs else ""),
+            "model": self.model, "max_tokens": self.max_tokens, "system": system,
             "thinking": {"type": "adaptive"}, "output_config": {"effort": self.effort},
             "cache_control": {"type": "ephemeral"},
         }

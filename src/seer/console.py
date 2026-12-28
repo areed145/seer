@@ -237,7 +237,9 @@ def answer_view(a: Row) -> RenderableType:
         out += [Text(""), heading(f"Tool calls ({len(a['steps'])})")]
         for s in a["steps"]:
             said = Text.assemble((str(s.get("tool")), INK), (f"  {compact(s.get('args') or {})}  {s.get('seconds')} s", DIM))
-            if not s.get("ok", True):
+            if s.get("result"):
+                said.append(f"\n  {s['result'].get('says')}", style=INK)
+            elif not s.get("ok", True):
                 said.append(f"  failed: {s.get('note') or 'no reason given'}", style=BAD)
             out.append(said)
     about: list[tuple[str, RenderableType]] = [

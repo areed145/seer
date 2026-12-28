@@ -17,6 +17,8 @@ What Seer doesn't cover yet, and the questions still open. Gaps that span pieces
   ([relay#26](https://github.com/areed145/relay/issues/26)).
 - **Lessons only come from people.** They write one when Dispatch asks about a big case; nothing proposes one from the others
   ([relay#28](https://github.com/areed145/relay/issues/28)).
+- **Few methods.** There are four, and Fuzer has 69 ([relay#514](https://github.com/areed145/relay/issues/514)). A result can't raise an
+  alarm, because Sigint can't watch it yet.
 - **Keyword search only.** No embeddings, and no readers for manuals and procedures
   ([relay#29](https://github.com/areed145/relay/issues/29)).
 - **No evals.** A change of model or prompt isn't measured before it ships

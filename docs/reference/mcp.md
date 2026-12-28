@@ -14,6 +14,8 @@ claude mcp add seer -- seer mcp -c /etc/seer/seer.yaml
 | `draft_process` | Turn a sentence into a [draft change to a process](../explanation/drafts.md#how-cases-are-worked) in Dispatch, for a person to check |
 | `investigate_case` | [Look into a case](../explanation/investigations.md): what changed before it, and what could have caused it, with the evidence |
 | `case_investigations` | What Seer already found about a case, newest first |
+| `list_methods` | The [calculations](../explanation/methods.md) Seer can run, each with its inputs and an example |
+| `run_method` | Run one. It gives a result with its range and basis, or says what is missing |
 | `search_lessons` | Lessons that bear on a question, best first, all or of one `project` |
 | `lessons_for_case` | What earlier cases taught that bears on a Dispatch case, each with why it was picked |
 | `add_lesson` | Remember something learned |

@@ -7,3 +7,4 @@ Steps for a job you already know you want to do. To learn Seer from the start, b
 - [Work Dispatch tasks](work-dispatch-tasks.md): let Seer take the agent steps of a Dispatch process.
 - [Give Seer tools](give-seer-tools.md): let Seer read the other pieces while it answers.
 - [Add a provider](add-a-provider.md): put another model behind Seer's answers.
+- [Add a method](add-a-method.md): give Seer another calculation.

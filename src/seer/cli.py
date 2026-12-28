@@ -119,6 +119,28 @@ def _lesson(cfg: Config, a: argparse.Namespace) -> None:
     print(lesson.id)
 
 
+def _method(cfg: Config, a: argparse.Namespace) -> None:
+    from .app import build_service
+    from .investigate import PieceAway
+
+    svc = build_service(cfg)
+    try:
+        if not a.name:
+            for m in svc.methods.all():
+                print(f"{m.name:18} {m.title}")
+        elif not a.inputs:
+            print(json.dumps(svc.methods.get(a.name).about(), indent=2, ensure_ascii=False))
+        else:
+            with sys.stdin if a.inputs == "-" else open(a.inputs, encoding="utf-8") as f:
+                raw = json.load(f)
+            r = asyncio.run(svc.run_method(a.name, raw))
+            print(json.dumps(r.model_dump(mode="json"), indent=2, ensure_ascii=False) if a.json else r.says)
+            if r.refused:
+                sys.exit(1)
+    except (LookupError, ValueError, OSError, PieceAway) as e:
+        sys.exit(f"seer: {e}")
+
+
 def _worker(cfg: Config, a: argparse.Namespace) -> None:
     from .app import build_service
     from .worker import DispatchWorker
@@ -180,6 +202,10 @@ def main(argv: list[str] | None = None) -> None:
     lp.add_argument("body")
     lp.add_argument("-t", "--tag", action="append")
     lp.add_argument("-e", "--entity", action="append")
+    mp = sub.add_parser("method", help="list the calculations, show one, or run one on a file of inputs")
+    mp.add_argument("name", nargs="?")
+    mp.add_argument("inputs", nargs="?", help="a JSON file of its inputs, or - to read them from standard input")
+    mp.add_argument("--json", action="store_true", help="print the whole result, not only the sentence")
     sub.add_parser("worker", help="work Dispatch tasks sent to agent:<name>")
     sub.add_parser("demo", help="lessons and a question, in memory, with no model")
     a = p.parse_args(argv)
@@ -189,5 +215,5 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(f"seer: {e}")
     {None: _console, "serve": _serve, "mcp": _mcp, "ask": _ask, "draft": _draft, "draft-process": _draft_process,
      "investigate": _investigate,
-     "lesson": _lesson, "worker": _worker,
+     "lesson": _lesson, "method": _method, "worker": _worker,
      "demo": _demo}[a.cmd](cfg, a)

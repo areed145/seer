@@ -11,6 +11,7 @@ labeled `seer`. The [Ops OS roadmap](https://areed145.github.io/relay/ops-os/roa
 | [Lessons from Dispatch's retrospectives](../explanation/lessons.md#learning-from-cases), shown on the next case like it | Built, tested |
 | Answers with cited lessons, kept and published | Built, tested |
 | Providers: `echo`, `anthropic` (Claude Opus 5.5, adaptive thinking, refusal fallbacks) | Built; Anthropic tested against a fake client only |
+| [Methods](../explanation/methods.md): decline, a machine against its curve, remaining life, failure history, and plug-ins for more | Built, tested; not used by a real model yet |
 | Dispatch worker for `agent:seer` tasks | Built, tested against a fake Dispatch |
 | [Looking into each case](../explanation/investigations.md) as it opens | Built, tested against fakes and, without a model, in the outage drill |
 | Drafts of an alarm or of a case's steps, from a sentence, for a person to check | Built, tested |
@@ -22,15 +23,17 @@ labeled `seer`. The [Ops OS roadmap](https://areed145.github.io/relay/ops-os/roa
 
 ## Next steps
 
-1. **The tool loop against the real pieces** ([relay#27](https://github.com/areed145/relay/issues/27)). Lattice has
+1. **The rest of Fuzer's methods** ([relay#514](https://github.com/areed145/relay/issues/514)): those that any project can use here, and the
+   oil and gas ones in a package ([relay#512](https://github.com/areed145/relay/issues/512)).
+2. **The tool loop against the real pieces** ([relay#27](https://github.com/areed145/relay/issues/27)). Lattice has
    no MCP server yet ([relay#26](https://github.com/areed145/relay/issues/26)), so it can't be a neighbor until it
    gets one. Fuzer's specialists (one sub-agent per area, reporting to an orchestrator) are the next step if one
    loop's context gets too full.
-2. **Lessons from cases** ([relay#28](https://github.com/areed145/relay/issues/28)): when a Dispatch case closes,
+3. **Lessons from cases** ([relay#28](https://github.com/areed145/relay/issues/28)): when a Dispatch case closes,
    propose a lesson from its history for a person to accept.
-3. **Better retrieval** ([relay#29](https://github.com/areed145/relay/issues/29)): an embeddings plug-in beside
+4. **Better retrieval** ([relay#29](https://github.com/areed145/relay/issues/29)): an embeddings plug-in beside
    keyword search; Fuzer's readers for documents.
-4. **Evals** ([relay#30](https://github.com/areed145/relay/issues/30)): port Fuzer's assistant evals so a provider or
+5. **Evals** ([relay#30](https://github.com/areed145/relay/issues/30)): port Fuzer's assistant evals so a provider or
    prompt change is measured before it ships.
-5. **Run at home** ([relay#31](https://github.com/areed145/relay/issues/31)): Seer runs on the lake NUC beside
+6. **Run at home** ([relay#31](https://github.com/areed145/relay/issues/31)): Seer runs on the lake NUC beside
    Dispatch. What is left is working a `diagnose` step on Sigint alert cases.
