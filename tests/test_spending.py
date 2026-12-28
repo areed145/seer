@@ -301,6 +301,10 @@ async def test_one_under_way_as_the_month_turns_counts_in_both(monkeypatch: pyte
         s.ask("claude-sonnet-5-6", 600_000)
     s.answered(i, [Tokens("claude-sonnet-5-6", 0, 50_000)])
     assert s.spent(end) == s.spent(start) == 500_000
+    monkeypatch.setattr(spending, "now", lambda: end)
+    s.unanswered(s.ask("claude-sonnet-5-6", 300_000))
+    assert s.spent(end) == s.spent(start + timedelta(days=9)) == 800_000
+    assert s.spent(start + timedelta(days=40)) == 0
 
 
 async def test_what_had_no_price_is_counted_once_it_has() -> None:
@@ -437,5 +441,8 @@ async def test_without_a_key_it_says_so_and_costs_nothing(monkeypatch: pytest.Mo
     s = service(Api())
     s.provider._client = None  # type: ignore[attr-defined]
     with pytest.raises(CannotFill, match="no key"):
+        await s.fill("Say yes", "Is it?", FORM)
+    monkeypatch.setenv("ANTHROPIC_PROFILE", "nobody")
+    with pytest.raises(CannotFill, match="can't be asked"):
         await s.fill("Say yes", "Is it?", FORM)
     assert money(s)["spent"] == 0

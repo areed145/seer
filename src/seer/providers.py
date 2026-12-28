@@ -168,9 +168,12 @@ class AnthropicProvider:
 
     def _get_client(self) -> Any:
         if self._client is None:
-            from anthropic import AsyncAnthropic
+            from anthropic import AnthropicError, AsyncAnthropic
 
-            self._client = AsyncAnthropic(max_retries=0)  # one that the SDK sends again by itself wouldn't be counted
+            try:
+                self._client = AsyncAnthropic(max_retries=0)  # one that the SDK sends again by itself wouldn't be counted
+            except AnthropicError as e:  # it reads the sign-in here
+                raise CannotFill(f"the model can't be asked: {e}") from e
         return self._client
 
     def most(self, request: int) -> int | None:

@@ -114,11 +114,12 @@ class Spending:
 
     # -- keeping count ---------------------------------------------------------------------------------------
     def spent(self, t: datetime | None = None) -> int:
-        """This month's sum. A request under way as the month turns counts in both: which one it is charged to isn't known."""
+        """This month's sum. A request under way as the month turned counts in both, as does one from the hour before that never
+        had an answer: which month it is charged to isn't known."""
         t = (t or now()).astimezone(UTC)
-        month = t.strftime("%Y-%m")
+        month, turned = t.strftime("%Y-%m"), t.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         row = self.db.one("SELECT CAST(COALESCE(SUM(micros), 0) AS BIGINT) AS n FROM seer_spending WHERE month = ? OR ended = ? "
-                          "OR (state = 'asked' AND at >= ?)", (month, month, iso(t - timedelta(hours=1))))  # fmt: skip
+                          "OR (state <> 'answered' AND at >= ?)", (month, month, iso(turned - timedelta(hours=1))))  # fmt: skip
         return int(row["n"]) if row else 0
 
     def ask(self, model: str, most: int | None) -> str:
