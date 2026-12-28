@@ -6,6 +6,8 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- Each project is offered only its own methods and the general ones (#73). `methods` in the config says which installed packages a project uses and which of
+  Seer's own it leaves out. `GET /methods`, `POST /methods/{name}`, `list_methods`, `run_method` and `seer method` take a project.
 - Six more methods (areed145/relay#514): `against_baseline` (a fouled filter or cooler, or a house's energy, at the same conditions), `before_and_after`,
   `against_peers`, `agreement` (two instruments), `replace_when` and `spares`. A method can take several series under one name, and each can be a tag.
 - What is known about a thing (areed145/relay#599): with `draft_knowledge`, Seer drafts a page for each thing from its lessons, its closed cases and

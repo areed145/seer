@@ -126,14 +126,14 @@ def _method(cfg: Config, a: argparse.Namespace) -> None:
     svc = build_service(cfg)
     try:
         if not a.name:
-            for m in svc.methods.all():
+            for m in (svc.methods_of(a.project) if a.project else svc.methods).all():
                 print(f"{m.name:18} {m.title}")
         elif not a.inputs:
             print(json.dumps(svc.methods.get(a.name).about(), indent=2, ensure_ascii=False))
         else:
             with sys.stdin if a.inputs == "-" else open(a.inputs, encoding="utf-8") as f:
                 raw = json.load(f)
-            r = asyncio.run(svc.run_method(a.name, raw))
+            r = asyncio.run(svc.run_method(a.name, raw, a.project))
             print(json.dumps(r.model_dump(mode="json"), indent=2, ensure_ascii=False) if a.json else r.says)
             if r.refused:
                 sys.exit(1)
@@ -206,6 +206,7 @@ def main(argv: list[str] | None = None) -> None:
     mp.add_argument("name", nargs="?")
     mp.add_argument("inputs", nargs="?", help="a JSON file of its inputs, or - to read them from standard input")
     mp.add_argument("--json", action="store_true", help="print the whole result, not only the sentence")
+    mp.add_argument("--project", help="only what this project is offered")
     sub.add_parser("worker", help="work Dispatch tasks sent to agent:<name>")
     sub.add_parser("demo", help="lessons and a question, in memory, with no model")
     a = p.parse_args(argv)

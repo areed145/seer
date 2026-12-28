@@ -27,6 +27,9 @@ investigate: {priority: normal, look_back: 24h, within: 1h, hourly: 12}         
 draft_lessons: {priority: normal, within: 24h, hourly: 6}                        # draft a lesson from each closed case; off without it
 dossier: {url: "http://dossier.lan:8106", token: "${DOSSIER_TOKEN}"}             # what documents say about a thing, for its page
 draft_knowledge: {every: 1h, hourly: 4}                                         # draft what is known about a thing; off without it
+methods:                                                                         # which calculations each project is offered
+  field: {packages: [ops-os-oil-gas]}
+  home: {without: [decline]}
 neighbors:                               # MCP servers Seer reads while it answers; see Tools over the other pieces
   - {name: dispatch, url: "http://dispatch.local:8101/mcp", tools: [list_processes, get_case, open_cases, my_work]}
   - {name: helm, url: "http://helm.local:8103/mcp", token: "${SEER_HELM_TOKEN}", tools: [policies, preview, request_command, get_command, pending_commands]}
@@ -42,6 +45,10 @@ neighbors:                               # MCP servers Seer reads while it answe
 | `look_back` | How long before the case commands, mode changes and changed settings count |
 | `within` | A case that opened longer ago than this is left alone, such as those already open when you turn this on |
 | `hourly` | The most cases in an hour that Seer looks into by itself, because each is a question to the model. A look that someone asks for doesn't count. The rest wait their turn while they are within `within` |
+
+`methods` says which [calculations](../explanation/methods.md#what-each-project-is-offered) each project is offered. `packages` are installed packages whose methods it
+gets, and `without` those of Seer's own that make no sense there. A project that isn't named has Seer's own. Leave `methods` out and every project is offered
+everything that is installed.
 
 `draft_knowledge` turns on [drafting what is known](../explanation/knowledge.md) about a thing, and needs a provider with a model. `every` is how often
 Seer looks for a new lesson or document, and `hourly` the most drafts it makes in an hour by itself. `dossier.url` gives it documents to go by, and is

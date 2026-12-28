@@ -353,9 +353,9 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
         return dict(found(lambda: svc.investigation(investigation_id).model_dump(mode="json")))
 
     @app.get("/methods", dependencies=g)
-    async def methods() -> list[dict[str, Any]]:
-        """The calculations Seer can run, without their inputs."""
-        return [{k: v for k, v in m.about().items() if k not in ("inputs", "examples")} for m in svc.methods.all()]
+    async def methods(project: Project = None) -> list[dict[str, Any]]:
+        """The calculations Seer can run, without their inputs. ``projects`` are those that are offered each."""
+        return [{k: v for k, v in m.items() if k not in ("inputs", "examples")} for m in await svc.methods_listed(project)]
 
     @app.get("/methods/{name}", dependencies=g)
     async def method(name: str) -> dict[str, Any]:
@@ -363,10 +363,11 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
         return dict(found(lambda: svc.methods.get(name).about()))
 
     @app.post("/methods/{name}", dependencies=g)
-    async def run_method(name: str, body: MethodIn) -> dict[str, Any]:
-        """Run a method. One that can't answer says so in ``refused`` and ``says``. Nothing is kept, and no model is asked."""
+    async def run_method(name: str, body: MethodIn, project: Project = None) -> dict[str, Any]:
+        """Run a method, with ``project`` only one that it is offered. One that can't answer says so in ``refused`` and ``says``.
+        Nothing is kept, and no model is asked."""
         try:
-            return (await svc.run_method(name, body.inputs)).model_dump(mode="json")
+            return (await svc.run_method(name, body.inputs, project)).model_dump(mode="json")
         except LookupError as e:
             raise HTTPException(404, str(e)) from e
         except ValueError as e:

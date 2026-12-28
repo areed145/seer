@@ -51,6 +51,12 @@ longer times then, or name what moves it as a driver.
 They show that something is different, not why. `failure_history` gives the shape and life that `replace_when` takes, and that one refuses
 when the failures don't clearly come from wear.
 
+## What each project is offered
+
+One Seer can serve several projects, and an oil well's decline is no use in a house. A site's [setup](../reference/config.md) says which packages of methods
+a project gets, and which of Seer's own it leaves out. An answer or an investigation offers the model only the methods of the project it is about. When
+nobody can say which project that is, it offers what every project has. Seer doesn't know which trade a method belongs to: that is in the setup.
+
 ## Where the inputs come from
 
 Seer keeps the method, and the inputs stay with their owners. A series is either `readings`, or a `tag` that Seer reads from Sigint

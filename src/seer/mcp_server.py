@@ -62,15 +62,16 @@ def build_server(svc: SeerService) -> Any:
         return [i.model_dump(mode="json") for i in svc.investigations(case_id)]
 
     @mcp.tool
-    def list_methods() -> list[dict[str, Any]]:
-        """The calculations Seer can run: the practice each follows, when it holds, its inputs as a JSON Schema, an example."""
-        return [m.about() for m in svc.methods.all()]
+    async def list_methods(project: str | None = None) -> list[dict[str, Any]]:
+        """The calculations Seer can run: the practice each follows, when it holds, its inputs as a JSON Schema, an example.
+        Give the project from list_projects that the work is in, to see only those that are of use there."""
+        return await svc.methods_listed(project)
 
     @mcp.tool
-    async def run_method(name: str, inputs: dict[str, Any]) -> dict[str, Any]:
+    async def run_method(name: str, inputs: dict[str, Any], project: str | None = None) -> dict[str, Any]:
         """Run a calculation from list_methods. The result has its range, how it was worked out and what from. One that can't
         answer says what is missing, in refused and says: don't estimate instead."""
-        return (await svc.run_method(name, inputs)).model_dump(mode="json")
+        return (await svc.run_method(name, inputs, project)).model_dump(mode="json")
 
     @mcp.tool
     async def search_lessons(query: str, entities: list[str] | None = None, limit: int = 5,

@@ -106,6 +106,13 @@ class DraftKnowledgeConfig(Model):
         return v
 
 
+class MethodsOf(Model):
+    """What a project is offered beside Seer's own methods, and which of those it isn't."""
+
+    packages: list[str] = Field(default_factory=list, description="Installed packages whose methods it is offered")
+    without: list[str] = Field(default_factory=list, description="Methods of Seer's own that make no sense there")
+
+
 class Config(NodeConfig):
     provider: dict[str, Any] = Field(default_factory=lambda: {"type": "echo"})
     lessons_per_answer: int = Field(5, ge=0, le=50)
@@ -118,6 +125,9 @@ class Config(NodeConfig):
     draft_lessons: DraftLessonsConfig | None = None
     dossier: DossierLink = Field(default_factory=DossierLink)
     draft_knowledge: DraftKnowledgeConfig | None = None
+    methods: dict[str, MethodsOf] = Field(
+        default_factory=dict, description="By project. One not named has Seer's own. Without any, all are offered everywhere"
+    )
     neighbors: list[Neighbor] = Field(default_factory=list, description="MCP servers of the other pieces, as tools")
 
     @model_validator(mode="after")

@@ -10,6 +10,7 @@ from fastmcp import FastMCP
 
 from seer.bus import MemoryBus
 from seer.db import Database
+from seer.methods import Register
 from seer.neighbors import Neighbor, Toolbox
 from seer.providers import AnthropicProvider
 from seer.service import SeerService
@@ -189,3 +190,14 @@ async def test_unreachable_neighbor_is_skipped() -> None:
     assert ans.text == "Answered from lessons." and "tools" not in script.calls[0]
     assert "lattice" in svc.info()["unreachable"]
     await svc.tools.close()
+
+
+async def test_a_narrower_toolbox_shares_the_connections() -> None:
+    whole = Toolbox([Neighbor(name="dispatch", url="http://dispatch/mcp", tools=["get_case"])],
+                    transports={"dispatch": fake_dispatch()}, methods=Register(more=[]))  # fmt: skip
+    less = whole.offering(whole.methods.only(lambda m: m.name == "spares"))  # type: ignore[union-attr]
+    assert [t["name"] for t in await less.specs()] == ["method__spares", "dispatch__get_case"]
+    assert whole._stack is not None and less._servers is whole._servers and len(await whole.specs()) > 5
+    await whole.close()
+    assert [t["name"] for t in await less.specs()][-1] == "dispatch__get_case", "it opens again"
+    await whole.close()
