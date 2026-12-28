@@ -106,7 +106,7 @@ async def test_an_upstream_lesson_applies_only_while_upstream_is_in_alarm() -> N
 async def test_a_root_the_source_named_counts_as_in_alarm() -> None:
     fake = Fake()
     ans = await seer(fake).ask(QUESTION, entities=["well"], context={"root_entity": "station"})
-    assert len(ans.lessons) == 1 and not any("dispatch" in a for a in fake.asked)
+    assert len(ans.lessons) == 1 and not any("dispatch/cases" in a for a in fake.asked)
 
 
 @pytest.mark.parametrize(

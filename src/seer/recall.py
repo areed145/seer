@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -169,7 +170,8 @@ class Connections:
 
 async def recall(knowledge: Knowledge, links: Connections, question: str, entities: list[str], limit: int,
                  root: str | None = None, alarm: str | None = None, not_from: str | None = None,
-                 strict: bool = False, since: datetime | None = None) -> list[RecalledLesson]:
+                 strict: bool = False, since: datetime | None = None,
+                 ours: Callable[[Lesson], bool] | None = None) -> list[RecalledLesson]:
     """Up to ``limit`` lessons, best first, each with why it was picked and whether it applies.
 
     In order: lessons that name one of ``entities``, first those from the same ``alarm`` (Sigint's record); those from that
@@ -178,7 +180,8 @@ async def recall(knowledge: Knowledge, links: Connections, question: str, entiti
     may not apply. ``root`` is the entity an alert's cause is about, when the source already said so. ``not_from`` leaves out
     what a case itself taught. ``strict`` is for lessons shown to a person who didn't ask: only those that apply, and not for a
     word or two that happen to match. ``since`` is when this went wrong: something upstream that went into alarm later isn't
-    its cause, unless the source says so."""
+    its cause, unless the source says so. ``ours`` says which lessons are of the question's project: another's is left out, unless
+    it names one of ``entities``."""
     if limit < 1:
         return []
     own = set(entities)
@@ -194,7 +197,7 @@ async def recall(knowledge: Knowledge, links: Connections, question: str, entiti
     if near and near.cut:  # there is more than Lattice lists, so ask about what lessons name
         listed = {*own, *near.upstream, *near.downstream}
         try:
-            others = dict.fromkeys(e for x in knowledge.all() for e in x.entities if e not in listed)
+            others = dict.fromkeys(e for x in knowledge.all() if not ours or ours(x) for e in x.entities if e not in listed)
             await asyncio.wait_for(links.look_back(near, list(others)), by - loop.time() if strict else None)
         except TimeoutError:
             log.warning("Lattice took more than %s s to say what else %s connects to", SOON, ", ".join(entities))
@@ -236,6 +239,8 @@ async def recall(knowledge: Knowledge, links: Connections, question: str, entiti
     ranked = []
     for score, x in knowledge.candidates(question, [*own, *related], alarm):
         if not_from and x.origin == not_from:
+            continue
+        if ours and not ours(x) and not own & set(x.entities):
             continue
         tier, applies, why = await judge(x)
         if applies if strict else tier or score:  # one that may not apply is only worth a mention when its words match

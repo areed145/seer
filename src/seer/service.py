@@ -136,9 +136,10 @@ class SeerService:
         """What earlier cases taught that bears on this one, best first, without asking the model."""
         case = await self.case(case_id)
         data = case.get("data") or {}
-        return await recall(self.knowledge, self.links, case["title"], list(case.get("entities") or []), limit,
+        entities = list(case.get("entities") or [])
+        return await recall(self.knowledge, self.links, case["title"], entities, limit,
                             root=context_root(data), alarm=context_alarm(data), not_from=case["id"], strict=True,
-                            since=began(data, case.get("opened")))
+                            since=began(data, case.get("opened")), ours=await self.projects.lessons_of(entities, case_id))
 
     async def case(self, case_id: str) -> dict[str, Any]:
         """A case, from Dispatch."""
@@ -170,7 +171,8 @@ class SeerService:
             except (LookupError, PieceAway) as e:
                 log.warning("picking lessons without what case %s says: %s", case_id, e)
         lessons = await recall(self.knowledge, self.links, question, list(entities or []), self.cfg.lessons_per_answer,
-                               root=context_root(about), alarm=context_alarm(about), since=began(about, about.get("opened")))
+                               root=context_root(about), alarm=context_alarm(about), since=began(about, about.get("opened")),
+                               ours=await self.projects.lessons_of(list(entities or []), case_id, project))
         if case_id:
             ctx.setdefault("case_id", case_id)
         if entities:
