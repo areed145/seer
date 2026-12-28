@@ -6,6 +6,10 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- Lessons drafted from closed cases (areed145/relay#28): with `draft_lessons`, Seer drafts what happened, why, and what to do next time, each resting on
+  evidence from the case, and a person accepts or declines it. No answer uses a draft. `GET` and `POST /drafts/lessons`, `/accept` and `/decline`, a Drafts
+  tab in the console, the MCP tools `draft_lesson` and `lesson_drafts`, and `agents.lesson.drafted` and `.declined`. A lesson has `evidence`, and a
+  project's `open` counts its drafts.
 - Methods: calculations that Seer runs and a model may only pick and explain (areed145/relay#514). The first four are `decline` (Arps),
   `against_curve` (such as a pump against its maker's curve), `remaining_life` and `failure_history` (Weibull and Crow-AMSAA). Each gives its
   range, basis and inputs, or refuses and says what is missing. They read tags from Sigint with `sigint.url`. `GET /methods`,

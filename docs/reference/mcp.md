@@ -18,5 +18,7 @@ claude mcp add seer -- seer mcp -c /etc/seer/seer.yaml
 | `run_method` | Run one. It gives a result with its range and basis, or says what is missing |
 | `search_lessons` | Lessons that bear on a question, best first, all or of one `project` |
 | `lessons_for_case` | What earlier cases taught that bears on a Dispatch case, each with why it was picked |
+| `draft_lesson` | Draft what a closed case taught, for a person to accept, which no agent can |
+| `lesson_drafts` | The drafts that wait for a person. They aren't lessons yet |
 | `add_lesson` | Remember something learned |
 | `get_lesson` | One lesson |

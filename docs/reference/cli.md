@@ -11,7 +11,7 @@ machine's port in the config), with `SEER_TOKEN` as its token. It needs the `tui
 | Option | Means |
 |---|---|
 | `--person kate` | Who you are, kept on what you ask (default `$SEER_PERSON`) |
-| `--tab lessons` | Open on that tab: `home`, `answers` or `lessons` |
+| `--tab lessons` | Open on that tab: `home`, `answers`, `lessons` or `drafts` |
 | `--read-only` | Only show things: don't ask or change lessons |
 | `--no-splash` | Skip the banner |
 

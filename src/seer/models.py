@@ -8,6 +8,20 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, computed_field
 
 
+class Evidence(BaseModel):
+    """One fact about a case, from the piece that owns it."""
+
+    key: str = Field(description="What a hypothesis cites it by, such as e3")
+    kind: str = Field(
+        description="alarm, joined, upstream, command, mode, setting, value, other case, past case, past decision or lesson, "
+        "and once a case is over also step, decision or outcome"
+    )
+    source: str = Field(description="The piece it was read from")
+    ref: str | None = Field(None, description="The record's id there. Null when the fact is that nothing was found")
+    at: datetime | None = None
+    text: str
+
+
 class Lesson(BaseModel):
     """Something learned that should change what happens next time: a cause, a fix, a thing to check first."""
 
@@ -18,6 +32,7 @@ class Lesson(BaseModel):
     entities: list[str] = Field(default_factory=list, description="Lattice ids the lesson is about")
     origin: str | None = Field(None, description="Where it came from, such as a Dispatch case id")
     project: str | None = Field(None, description="The namespace in Lattice of what it is about. Null while that isn't known yet")
+    evidence: list[Evidence] = Field(default_factory=list, description="What it rests on, when Seer drafted it from a case")
     created: datetime
     updated: datetime
 
@@ -32,6 +47,40 @@ class RecalledLesson(Lesson):
 
     why: str
     applies: bool = True
+
+
+class LessonDraft(BaseModel):
+    """What Seer thinks a closed case taught. It is no lesson, and nothing uses it, until a person accepts it."""
+
+    id: str
+    case_id: str
+    state: Literal["waiting", "accepted", "declined", "nothing"] = Field(description="nothing: there is no lesson in the case, "
+        "or whoever worked it wrote their own")  # fmt: skip
+    title: str
+    happened: str = ""
+    why: str = Field("", description="Why it happened. Empty when the evidence doesn't show it")
+    next_time: str = Field("", description="What to do or check first the next time")
+    rests_on: dict[str, list[str]] = Field(default_factory=dict, description="For `happened`, `why` and `next_time`, the keys of "
+        "the evidence each rests on")  # fmt: skip
+    evidence: list[Evidence] = Field(default_factory=list)
+    unread: dict[str, str] = Field(default_factory=dict, description="What couldn't be looked at, and why")
+    tags: list[str] = Field(default_factory=list)
+    entities: list[str] = Field(default_factory=list)
+    project: str | None = Field(None, description="The namespace in Lattice of what it is about. Null while that isn't known yet")
+    note: str = Field("", description="Why there is nothing, or why a person declined it")
+    lesson_id: str | None = Field(None, description="The lesson it became")
+    decided_by: str | None = None
+    decided: datetime | None = None
+    model: str
+    usage: dict[str, Any] = Field(default_factory=dict)
+    asked_by: str
+    at: datetime
+
+    @computed_field(description="The lesson's text if it is accepted as it is")  # type: ignore[prop-decorator]
+    @property
+    def body(self) -> str:
+        parts = (("", self.next_time), ("What happened: ", self.happened), ("Why it happened: ", self.why))
+        return "\n\n".join(f"{says}{text}" for says, text in parts if text)
 
 
 class AlarmDraft(BaseModel):
@@ -84,19 +133,6 @@ class Answer(BaseModel):
     steps: list[dict[str, Any]] = Field(default_factory=list, description="Tool calls made on the other pieces")
     asked_by: str
     at: datetime
-
-
-class Evidence(BaseModel):
-    """One fact Seer found about a case, from the piece that owns it."""
-
-    key: str = Field(description="What a hypothesis cites it by, such as e3")
-    kind: str = Field(
-        description="alarm, joined, upstream, command, mode, setting, value, other case, past case, past decision or lesson"
-    )
-    source: str = Field(description="The piece it was read from")
-    ref: str | None = Field(None, description="The record's id there. Null when the fact is that nothing was found")
-    at: datetime | None = None
-    text: str
 
 
 class Hypothesis(BaseModel):

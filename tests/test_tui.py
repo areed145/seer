@@ -18,6 +18,8 @@ from seer import console as C
 from seer.app import create_app
 from seer.config import load_config
 from seer.console import Server
+from seer.db import now
+from seer.models import Evidence, LessonDraft
 from seer.providers import Reply
 from seer.service import SeerService
 from seer.tui import LISTS, TABS, Ask, Help, SeerConsole
@@ -40,6 +42,15 @@ def make(asked: SeerService) -> Make:
         return SeerConsole(Server("http://seer", None, httpx.ASGITransport(app=app)), person=person, splash=False, **kw)
 
     return make
+
+
+def drafted(svc: SeerService) -> None:
+    step = Evidence(key="e1", kind="step", source="dispatch", ref="case_9", text="jean reset it")
+    svc.lesson_drafts._keep(
+        LessonDraft(id="lsd_1", case_id="case_9", state="waiting", title="Kitchen cold after a tripped breaker",
+                    happened="It tripped", next_time="Check the garage breaker first",
+                    rests_on={"next_time": ["e1"]}, evidence=[step], model="test",
+                    asked_by="agent:seer", at=now()))  # fmt: skip
 
 
 def shown(app: SeerConsole, selector: str) -> str:
@@ -71,7 +82,8 @@ async def test_home_shows_the_newest_and_what_this_seer_is(make: Make, size: tup
 
 
 @pytest.mark.parametrize("size", [(140, 45), (48, 34)])
-async def test_every_tab_draws_its_rows_and_the_first_in_full(make: Make, size: tuple[int, int]) -> None:
+async def test_every_tab_draws_its_rows_and_the_first_in_full(make: Make, asked: SeerService, size: tuple[int, int]) -> None:
+    drafted(asked)
     app = make()
     async with app.run_test(size=size) as p:
         for i, tab in enumerate(LISTS, 2):
@@ -316,3 +328,21 @@ async def test_home_says_nothing_before_it_was_read(make: Make) -> None:
         app.info = {}
         app._summary("home")
         assert "asking Seer" in shown(app, "#status")
+
+
+async def test_a_person_accepts_or_declines_a_draft(make: Make, asked: SeerService) -> None:
+    drafted(asked)
+    app = make()
+    async with app.run_test(size=(120, 60)) as p:
+        await settle(app, p)
+        assert "1 draft of a lesson waits for you" in shown(app, "#home-view")
+        await p.press("4")
+        await settle(app, p)
+        assert "jean reset it" in shown(app, "#drafts-detail")
+        await p.press("y")
+        await p.pause()
+        assert isinstance(app.screen, Ask)
+        await p.press("ctrl+s")
+        await settle(app, p)
+    assert asked.lesson_drafts.get("lsd_1").decided_by == "adam"
+    assert [x.origin for x in asked.knowledge.all()][0] == "case_9"

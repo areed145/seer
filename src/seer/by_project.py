@@ -28,7 +28,7 @@ FRESH_S = 60.0  # how long what Dispatch or Lattice said of the projects is used
 SOON = 1.5  # seconds to wait for Lattice and Dispatch before lessons are picked with what is known
 AGAIN_S = 60.0  # how often what couldn't be placed is tried again
 KEPT = 10_000  # things whose project is remembered
-TABLES = ("seer_answers", "seer_lessons", "seer_investigations")
+TABLES = ("seer_answers", "seer_lessons", "seer_investigations", "seer_lesson_drafts")
 
 
 class Away(RuntimeError):
@@ -100,7 +100,7 @@ class Projects:
         return {r["name"]: r for r in self.rows}
 
     def _with_own(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Nothing in Seer waits for a person, so nothing is ``open``."""
+        """How many drafts wait in each (``open``) is counted when it is asked for: SeerService.projects_listed."""
         own = next((r for r in rows if r["name"] == self.own), {"name": self.own, "sites": [self.svc.cfg.site]})
         rest = [r for r in rows if r["name"] != self.own]
         return [own | {"exercise": False, "own": True, "open": 0, "urgent": 0},

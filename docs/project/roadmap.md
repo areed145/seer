@@ -9,6 +9,7 @@ labeled `seer`. The [Ops OS roadmap](https://areed145.github.io/relay/ops-os/roa
 |---|---|
 | Lessons: add, update, delete, keyword and entity search | Built, tested |
 | [Lessons from Dispatch's retrospectives](../explanation/lessons.md#learning-from-cases), shown on the next case like it | Built, tested |
+| [Lessons drafted from closed cases](../explanation/lessons.md#drafted-from-a-closed-case), for a person to accept | Built, tested with a scripted model; not tried with a real one |
 | Answers with cited lessons, kept and published | Built, tested |
 | Providers: `echo`, `anthropic` (Claude Opus 5.5, adaptive thinking, refusal fallbacks) | Built; Anthropic tested against a fake client only |
 | [Methods](../explanation/methods.md): decline, a machine against its curve, remaining life, failure history, and plug-ins for more | Built, tested; not used by a real model yet |
@@ -29,8 +30,8 @@ labeled `seer`. The [Ops OS roadmap](https://areed145.github.io/relay/ops-os/roa
    no MCP server yet ([relay#26](https://github.com/areed145/relay/issues/26)), so it can't be a neighbor until it
    gets one. Fuzer's specialists (one sub-agent per area, reporting to an orchestrator) are the next step if one
    loop's context gets too full.
-3. **Lessons from cases** ([relay#28](https://github.com/areed145/relay/issues/28)): when a Dispatch case closes,
-   propose a lesson from its history for a person to accept.
+3. **Knowledge about a thing** ([relay#599](https://github.com/areed145/relay/issues/599)): what the lessons and documents about it add up
+   to, drafted by Seer and accepted by a person.
 4. **Better retrieval** ([relay#29](https://github.com/areed145/relay/issues/29)): an embeddings plug-in beside
    keyword search; Fuzer's readers for documents.
 5. **Evals** ([relay#30](https://github.com/areed145/relay/issues/30)): port Fuzer's assistant evals so a provider or

@@ -12,7 +12,7 @@ from typing import Any
 from relay import new_id
 
 from .db import Database, dumps, iso, loads, now, parse_time
-from .models import Lesson
+from .models import Evidence, Lesson
 
 DDL = """
 CREATE TABLE IF NOT EXISTS seer_lessons (
@@ -37,7 +37,7 @@ def words(text: str) -> list[str]:
 
 def _lesson(r: dict[str, Any]) -> Lesson:
     return Lesson(id=r["id"], title=r["title"], body=r["body"], tags=loads(r["tags"]), entities=loads(r["entities"]),
-                  origin=r["origin"], project=r["project"],
+                  origin=r["origin"], project=r["project"], evidence=loads(r["evidence"] or "[]"),
                   created=parse_time(r["created"]) or now(), updated=parse_time(r["updated"]) or now())
 
 
@@ -47,6 +47,7 @@ class Knowledge:
         db.script(DDL)
         self._name_origin()
         db.add_column("seer_lessons", "project", "TEXT")
+        db.add_column("seer_lessons", "evidence", "TEXT")
 
     def _name_origin(self) -> None:
         """Bring a store from when ``origin`` was called ``source`` up to date. The old column stays, for an older Seer."""
@@ -60,13 +61,16 @@ class Knowledge:
                 cur.execute("UPDATE seer_lessons SET origin = source WHERE origin IS NULL AND source IS NOT NULL")
 
     def add(self, title: str, body: str, *, tags: list[str] | None = None, entities: list[str] | None = None,
-            origin: str | None = None, project: str | None = None) -> Lesson:
+            origin: str | None = None, project: str | None = None, evidence: list[Evidence] | None = None,
+            lesson_id: str | None = None) -> Lesson:
         t = now()
-        lesson = Lesson(id=f"lsn_{new_id()}", title=title, body=body, tags=list(tags or []),
+        lesson = Lesson(id=lesson_id or f"lsn_{new_id()}", title=title, body=body,
+                        evidence=list(evidence or []), tags=list(tags or []),
                         entities=list(entities or []), origin=origin, project=project, created=t, updated=t)
-        self.db.execute("INSERT INTO seer_lessons (id, title, body, tags, entities, origin, project, created, updated) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        self.db.execute("INSERT INTO seer_lessons (id, title, body, tags, entities, origin, project, evidence, created, updated) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (lesson.id, title, body, dumps(lesson.tags), dumps(lesson.entities), origin, project,
+                         dumps([e.model_dump(mode="json") for e in lesson.evidence]),
                          iso(t), iso(t)))
         return lesson
 

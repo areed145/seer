@@ -89,6 +89,7 @@ class Learner:
             db.execute("DELETE FROM seer_learned WHERE case_id = ?", (r["case_id"],))
             db.execute("INSERT INTO seer_learned (case_id, retrospective_id, lesson_id) VALUES (?, ?, ?)",
                        (r["case_id"], r["id"], lesson.id))  # fmt: skip
+            self.svc.lesson_drafts.written(r["case_id"])
         return lesson.id
 
     async def run(self) -> None:
