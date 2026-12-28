@@ -22,5 +22,5 @@ claude mcp add seer -- seer mcp -c /etc/seer/seer.yaml
 | `get_knowledge` | [What is known](../explanation/knowledge.md) about a thing, by its Lattice id, or null |
 | `draft_knowledge` | Draft what is known about a thing, for a person to accept, which no agent can |
 | `lesson_drafts` | The drafts that wait for a person. They aren't lessons yet |
-| `add_lesson` | Remember something learned |
+| `add_lesson` | Say what you learned. It is a draft, in no answer, until a person accepts it |
 | `get_lesson` | One lesson |

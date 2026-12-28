@@ -12,8 +12,9 @@ from .service import SeerService
 
 INSTRUCTIONS = """Seer is the reasoning layer and the memory of lessons learned in an operations center. Use
 search_lessons before diagnosing something, add_lesson when a case teaches something worth remembering (a cause, a
-fix, what to check first), and ask for an answer that cites lessons. For a number, such as a decline, a machine
-against its curve or a remaining life, use list_methods and run_method instead of working it out. Seer never acts on equipment."""
+fix, what to check first), which a person then accepts or declines, and ask for an answer that cites lessons. For a
+number, such as a decline, a machine against its curve or a remaining life, use list_methods and run_method instead
+of working it out. Seer never acts on equipment."""
 
 
 def build_server(svc: SeerService) -> Any:
@@ -111,9 +112,11 @@ def build_server(svc: SeerService) -> Any:
     @mcp.tool
     def add_lesson(title: str, body: str, tags: list[str] | None = None, entities: list[str] | None = None,
                    origin: str | None = None, source: str | None = None) -> dict[str, Any]:
-        """Remember something learned. origin is where it came from, such as a Dispatch case id. source is its old name."""
-        lesson = svc.add_lesson(title, body, tags=tags, entities=entities, origin=origin or source, actor="mcp")
-        return lesson.model_dump(mode="json")
+        """Say what you learned, for a person to accept. It is a draft until then, and counts in no answer. origin is where it
+        came from, such as a Dispatch case id. source is its old name."""
+        draft = svc.lesson_drafts.said(title, body, tags=tags or [], entities=entities or [], origin=origin or source,
+                                       by="agent:mcp")  # fmt: skip
+        return draft.model_dump(mode="json")
 
     @mcp.tool
     def get_lesson(lesson_id: str) -> dict[str, Any]:

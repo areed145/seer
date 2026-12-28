@@ -214,7 +214,8 @@ class Sorter:
                     entities, case_id = loads(r["entities"]), r["origin"]
                 else:
                     body = loads(r["body"])
-                    entities, case_id = body.get("entities") or ([body["entity"]] if body.get("entity") else []), r.get("case_id")
+                    entities = body.get("entities") or ([body["entity"]] if body.get("entity") else [])
+                    case_id = body.get("case_id") or body.get("origin")
                 project = await projects.of(entities, case_id)
                 if project is None:
                     return done  # a piece is away: all of them would wait for it

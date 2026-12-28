@@ -50,16 +50,18 @@ class RecalledLesson(Lesson):
 
 
 class LessonDraft(BaseModel):
-    """What Seer thinks a closed case taught. It is no lesson, and nothing uses it, until a person accepts it."""
+    """What Seer thinks a closed case taught, or what an agent says that it learned. It is no lesson, and nothing uses it, until a
+    person accepts it."""
 
     id: str
-    case_id: str
+    case_id: str | None = Field(None, description="The case Seer drafted it from. Null for an agent's own")
+    origin: str | None = Field(None, description="Where an agent says that its own comes from")
     state: Literal["waiting", "accepted", "declined", "nothing"] = Field(description="nothing: there is no lesson in the case, "
         "or whoever worked it wrote their own")  # fmt: skip
     title: str
     happened: str = ""
     why: str = Field("", description="Why it happened. Empty when the evidence doesn't show it")
-    next_time: str = Field("", description="What to do or check first the next time")
+    next_time: str = Field("", description="What to do or check first the next time. All of an agent's own")
     rests_on: dict[str, list[str]] = Field(default_factory=dict, description="For `happened`, `why` and `next_time`, the keys of "
         "the evidence each rests on")  # fmt: skip
     evidence: list[Evidence] = Field(default_factory=list)

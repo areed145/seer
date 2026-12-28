@@ -37,6 +37,9 @@ A declined one stays declined, and its case is never drafted from again.
 A person's own words come first: a case that has a retrospective, or whose owner still owes one, is left alone, and a retrospective written
 later takes the place of a draft that waits.
 
+**An agent's lesson is a draft too.** What an agent adds with the MCP tool `add_lesson` waits for a person in the same place, whether or not it is about a
+case. Saying the same again makes no second draft, and doesn't bring back a declined one.
+
 Drafts wait under **Drafts** in the [console](../reference/console.md) and at `GET /drafts/lessons`. `POST /drafts/lessons` drafts from one case now.
 
 ## Finding them

@@ -7,6 +7,8 @@ line, or on nothing but the alarm itself, is dropped (:func:`judged`): an alarm 
 A draft is kept apart from the lessons, so no answer, case or investigation can use one. A person accepts it, in its words or
 their own, and then it is a lesson that keeps its evidence. A declined one is never drafted again. When whoever worked the case
 wrote down what they learned, that is the lesson, and no draft is made or left waiting.
+
+An agent can leave one too (:meth:`LessonDrafts.said`), of a case or of anything else. It waits for a person like the others.
 """
 
 from __future__ import annotations
@@ -128,7 +130,7 @@ def judged(got: dict[str, Any], evidence: list[Evidence]) -> dict[str, Any] | No
 
 
 class LessonDrafts:
-    """The drafts there are, and what a person made of each. One for each case, and also a row that says there was nothing."""
+    """The drafts there are, and what a person made of each. One for each case, also when that is nothing, and those of agents."""
 
     def __init__(self, svc: SeerService) -> None:
         self.svc = svc
@@ -170,10 +172,11 @@ class LessonDrafts:
 
     def _keep(self, d: LessonDraft) -> None:
         db = self.svc.db
-        db.execute("DELETE FROM seer_lesson_drafts WHERE case_id = ?", (d.case_id,))
+        key = d.case_id or d.id  # one from Seer for each case, and as many as agents leave
+        db.execute("DELETE FROM seer_lesson_drafts WHERE case_id = ?", (key,))
         db.execute("INSERT INTO seer_lesson_drafts (id, case_id, state, asked_by, body, project, at) "
                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                   (d.id, d.case_id, d.state, d.asked_by, dumps(d.model_dump(mode="json")), d.project, iso(d.at)))  # fmt: skip
+                   (d.id, key, d.state, d.asked_by, dumps(d.model_dump(mode="json")), d.project, iso(d.at)))  # fmt: skip
 
     # -- drafting --------------------------------------------------------------------------------------------
     async def draft(self, case_id: str, *, asked_by: str) -> LessonDraft:
@@ -210,6 +213,24 @@ class LessonDrafts:
                                            correlation=case.get("correlation"), actor=asked_by)  # fmt: skip
             return d
 
+    def said(self, title: str, body: str, *, tags: list[str], entities: list[str], origin: str | None, by: str) -> LessonDraft:
+        """Keep what an agent says it learned. The same again gives the one there is, whatever a person made of it."""
+        d = LessonDraft(id=f"lsd_{new_id()}", state="waiting", origin=origin, title=title.strip(), next_time=body.strip(),
+                        tags=tags, entities=entities, model="", asked_by=by, at=now())  # fmt: skip
+        if not d.title or not d.next_time:
+            raise ValueError("a lesson needs a title and a body")
+        with self.svc.db.transaction():
+            for was in self._read_all("asked_by = ?", by):
+                if was.case_id is None and (was.title, was.next_time) == (d.title, d.next_time):
+                    return was
+            self._keep(d)
+            self.svc.outbox.record("lesson.drafted", d.id, self._told(d), entities=entities, actor=by)
+        self.svc.projects.wake.set()
+        return d
+
+    def _read_all(self, where: str, *args: str) -> list[LessonDraft]:
+        return [self._read(r) for r in self.svc.db.query(f"SELECT * FROM seer_lesson_drafts WHERE {where}", args)]
+
     def _open_to(self, case_id: str) -> None:
         if (was := self.of_case(case_id)) and was.state in ("accepted", "declined"):
             raise DecidedError(f"{was.decided_by} already {was.state} what Seer drafted from this case")
@@ -218,7 +239,7 @@ class LessonDrafts:
 
     @staticmethod
     def _told(d: LessonDraft) -> dict[str, Any]:
-        return {"draft_id": d.id, "case_id": d.case_id, "title": d.title, **({"namespace": d.project} if d.project else {})}
+        return {"draft_id": d.id, "case_id": d.case_id or "", "title": d.title, **({"namespace": d.project} if d.project else {})}
 
     # -- deciding --------------------------------------------------------------------------------------------
     def _decide(self, draft_id: str, by: str, state: str, **more: Any) -> LessonDraft:
@@ -240,8 +261,10 @@ class LessonDrafts:
             text = {"title": (title or "").strip() or d.title, "body": (body or "").strip() or d.body}
             lesson_id = f"lsn_{new_id()}"
             self._decide(draft_id, by, "accepted", lesson_id=lesson_id)
-            return self.svc.add_lesson(**text, tags=d.tags if tags is None else tags, entities=d.entities, origin=d.case_id,
-                                       project=d.project, evidence=d.evidence, lesson_id=lesson_id, actor=by.strip())  # fmt: skip
+            return self.svc.add_lesson(
+                **text, tags=d.tags if tags is None else tags, entities=d.entities, origin=d.case_id or d.origin,
+                project=d.project, evidence=d.evidence, lesson_id=lesson_id, actor=by.strip(),
+            )  # fmt: skip
 
     def decline(self, draft_id: str, by: str, why: str = "") -> LessonDraft:
         """It is never shown as a lesson, and no other is drafted from its case."""

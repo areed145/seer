@@ -9,7 +9,7 @@ flowchart LR
   A --> R[(Relay<br/>agents.site.answer.given)]
   D[(Dispatch<br/>agent:seer queue)] -- claim --> W[Worker] --> Q
   A -- complete task --> D
-  C[A closed case] -. add_lesson .-> L[(Lessons)]
+  C[A closed case] -. a person accepts .-> L[(Lessons)]
   L --> S
 ```
 
