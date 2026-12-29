@@ -95,7 +95,8 @@ class Register:
             raise Refusal("missing_input", "Seer isn't set up to read tags from Sigint (sigint.url). Give the readings instead.")
         got = {since: await self.history(list(dict.fromkeys(tags)), since) for since, tags in wanted.items()}
         if none := sorted({t for since, tags in wanted.items() for t in tags if not got[since].get(t)}):
-            raise Refusal("missing_input", f"Sigint has no readings of {', '.join(none)} in that time.")
+            raise Refusal("missing_input", f"Sigint has no readings of {', '.join(none)} in that time. A tag needs its "
+                                           "site in front, such as plant/P-101.flow, when the site has a historian of its own.")
 
         def read(v: Any) -> Any:
             if isinstance(v, dict):
