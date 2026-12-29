@@ -60,7 +60,8 @@ nobody can say which project that is, it offers what every project has. Seer doe
 ## Where the inputs come from
 
 Seer keeps the method, and the inputs stay with their owners. A series is either `readings`, or a `tag` that Seer reads from Sigint
-(`sigint.url`), at most 31 days back: then no model copies numbers. Sigint thins a long series, so Seer takes what each tag last
+(`sigint.url`), at most 31 days back: then no model copies numbers. Put the site in front, as in `plant/P-101.flow`: when a site has a
+historian of its own, Sigint otherwise finds only the tags that something watches. Sigint thins a long series, so Seer takes what each tag last
 said in every thousandth of the time. A baseline from longer ago has to be given as readings. Limits, curves and dates are given by whoever asks, or found by the model in the other pieces.
 
 ## Sigint or Seer
