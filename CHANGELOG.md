@@ -38,6 +38,8 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Fixed
 
+- `methods.<project>.without` left out only Seer's own methods, and ignored one of a package without a word (#86). It leaves out any now.
+- When another piece takes too long, the error names that, where it ended in nothing.
 - A question asked while the model can't be reached is answered with the lessons that apply and says why (#75). It was an error, and a Dispatch step sent to Seer
   stayed claimed.
 - A method that finds no readings of a tag says that the tag may need its site in front (areed145/relay#638).
