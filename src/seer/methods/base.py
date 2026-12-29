@@ -51,7 +51,8 @@ class Series(Inputs):
     """Readings over time: either ``readings``, or a ``tag`` that Seer reads from Sigint."""
 
     readings: list[Reading] | None = Field(None, max_length=20_000, description="The readings themselves, in any order")
-    tag: str | None = Field(None, min_length=1, description="Instead of readings: a tag of the historian, as Sigint names it")
+    tag: str | None = Field(None, min_length=1, description="Instead of readings: a tag of the historian, as Sigint names it, "
+                            "with its site in front (plant/P-101.flow)")
     since: str = Field("30D", description="With tag: how far back to read, up to 31D")
 
     @model_validator(mode="after")
