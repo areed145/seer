@@ -124,10 +124,10 @@ class SpendingConfig(Model):
 
 
 class MethodsOf(Model):
-    """What a project is offered beside Seer's own methods, and which of those it isn't."""
+    """What a project is offered beside Seer's own methods, and which of them all it isn't."""
 
     packages: list[str] = Field(default_factory=list, description="Installed packages whose methods it is offered")
-    without: list[str] = Field(default_factory=list, description="Methods of Seer's own that make no sense there")
+    without: list[str] = Field(default_factory=list, description="Methods that make no sense there, Seer's own or of a package")
 
 
 class Config(NodeConfig):

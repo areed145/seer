@@ -269,7 +269,7 @@ class ProcessDrafter:
             if r.status_code < 400:
                 return r.json()
         except (httpx.HTTPError, ValueError) as e:
-            raise DraftError(f"Dispatch didn't answer: {e or type(e).__name__}") from e
+            raise DraftError(f"Dispatch didn't answer: {str(e) or type(e).__name__}") from e
         try:
             why = r.json()["detail"]
         except (ValueError, KeyError, TypeError):

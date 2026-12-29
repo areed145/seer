@@ -24,7 +24,7 @@ from seer.methods.stats import chi_square, student_t, weibull
 from seer.neighbors import Neighbor
 from seer.providers import AnthropicProvider
 from seer.recall import Connections
-from seer.service import SeerService
+from seer.service import PieceAway, SeerService
 
 from .conftest import config
 from .test_tools import Scripted, text, use
@@ -251,6 +251,16 @@ async def test_tags_are_read_from_sigint_together() -> None:
     assert same.used["y"]["last"] == "2025-12-30T00:00:00+00:00", "it changed nothing since, and that is said"
     gone = await svc.run_method("against_curve", PUMP | {"y": {"tag": "gone"}})
     assert gone.refused == "missing_input" and "no readings of gone" in gone.says
+
+
+async def test_a_sigint_that_takes_too_long_is_said_to(svc: SeerService) -> None:
+    def slow(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("")
+
+    cfg = svc.cfg.model_copy(update={"sigint": type(svc.cfg.sigint)(url="http://sigint")})
+    away = SeerService(cfg, svc.db, svc.bus, links=Connections(cfg, httpx.MockTransport(slow)))
+    with pytest.raises(PieceAway, match="Sigint didn't answer: ReadTimeout"):
+        await away.history(["a.b"], "1D")
 
 
 async def test_without_sigint_a_tag_is_refused(svc: SeerService) -> None:
