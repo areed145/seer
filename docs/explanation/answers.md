@@ -41,6 +41,22 @@ A provider type is a plug-in under `seer.providers`; see [Add a provider](../how
 
 When the model can't be asked, the answer says why and lists the lessons that apply, as `echo` does.
 
+## What a model isn't told
+
+No model needs to know who somebody is or where a home stands. So everything that goes to one is changed first: questions with their context, lessons and
+pages, investigations, drafts, and what tools and methods answer.
+
+- **People** become `person 1`, `person 2` and so on, the same one throughout a request. Seer writes the names again in what comes back, and in what a tool is
+  asked, so Conn, the console and the record show them as before. It knows a name from the fields that say who did something, such as `by`, `assignee` or
+  `requested_by`, in anything it has read from another piece, and keeps the names it met. `http.console_person` and
+  [`private.people`](../reference/configuration.md) add to them. First names are found on their own too, and so are last names with their capital.
+- **Places** are left out: street addresses, coordinates, and fields that hold them. So are email addresses and phone numbers, and whatever
+  `private.words` lists. These don't come back in an answer. A model that needs a latitude for a method can't have it: run the method yourself.
+
+The names of sites, rooms and equipment do go along, and so does the id of each thing. A name in free text that no field has given and `private.people` doesn't list goes along
+too, because nothing tells it from any other word, so list everybody. An address written in an unusual way can slip through as well: list its street under
+`private.words`. The `echo` provider is no model, and nothing is changed for it.
+
 ## What the model may cost
 
 Every request to a paid model is counted, and [`spending.monthly`](../reference/configuration.md) is the most a calendar month may cost, in dollars. The limit

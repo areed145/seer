@@ -41,7 +41,17 @@ Set a limit at Anthropic too, a little above Seer's, in case the key is ever use
 [workspace](https://platform.claude.com/docs/en/manage-claude/workspaces#setting-workspace-limits) of its own in the Claude Console, make its key there, and set that
 workspace's **Monthly spend limit** under **Spend limits**. Both count a month in UTC.
 
-## 5. Ask
+## 5. List who it must not name
+
+```yaml
+private: {people: ["Ann Lee", blee]}
+```
+
+Claude is told "person 1" instead of a name, and never a street address, coordinates, an email address or a phone number. Seer finds most names by itself. List
+everybody's anyway, with their sign-in names, for those that only stand in free text. More is under
+[What a model isn't told](../explanation/answers.md#what-a-model-isnt-told).
+
+## 6. Ask
 
 ```bash
 seer -c seer.yaml ask "Why does the sump pump keep cycling?"

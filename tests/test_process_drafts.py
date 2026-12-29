@@ -67,10 +67,10 @@ async def test_a_sentence_becomes_a_draft_in_dispatch() -> None:
     assert got.saved and got.version == 4 and got.problems == ["no"] and got.left_out == "only at night"
     assert got.changes == [{"do": "add", "step": "check-the-house", "about": "add Check the house", "missing": [], "guessed": []}]
     [(_, text, schema)] = model.asked
-    assert "role:ops (now: adam)" in text and "properties" not in text, "a form is only named"
+    assert "role:ops (now: person 1)" in text and "properties" not in text, "a form is only named"
     one = schema["properties"]["changes"]["items"]["properties"]
     assert one["step"]["anyOf"][0]["enum"] == ["triage", "respond"]
-    assert one["who"]["anyOf"][0]["enum"] == [WHOEVER, "role:ops", "role:on-call", "person:adam"]
+    assert one["who"]["anyOf"][0]["enum"] == [WHOEVER, "role:ops", "role:on-call", "person:person 1"]
 
 
 async def test_it_goes_on_from_its_own_draft_and_leaves_a_persons() -> None:

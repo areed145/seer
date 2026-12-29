@@ -18,6 +18,7 @@ http:
 
 provider: {type: anthropic, model: claude-opus-5-5, effort: high, max_tokens: 16000, fallbacks: true, max_steps: 12}
 spending: {monthly: 9}                   # the most the model may cost in a calendar month, in dollars; no limit without it
+private: {people: ["Ann Lee", blee], words: ["Old Mill"]}   # who and what a model is never told, beside what Seer finds by itself
 lessons_per_answer: 5
 dispatch: {url: "http://dispatch.local:8100", token: "${DISPATCH_TOKEN}", agent: seer, poll: 15s, learn: true}   # learn: remember the lesson of each retrospective
 lattice: {url: "http://lattice.local:8095", namespace: home, token: "${LATTICE_TOKEN}", timeout: 5}   # optional: pick lessons by what connects to what. A thing this namespace lacks is looked for in the others the token can read
@@ -57,6 +58,13 @@ neighbors:                               # MCP servers Seer reads while it answe
 
 With `monthly`, Seer doesn't start on a model whose price it doesn't know, on a provider that doesn't count what it spends, or when one question may cost more.
 `provider.max_tokens` can be 21000 at most.
+
+`private` adds to [what a model isn't told](../explanation/answers.md#what-a-model-isnt-told). Seer finds most of it by itself:
+
+| Key | Means |
+|---|---|
+| `people` | Names and sign-in names. List everybody in the house or on the crew, because a name that only ever stands in free text can't be told from other words |
+| `words` | Anything else to leave out, such as the name of a street written on its own |
 
 `methods` says which [calculations](../explanation/methods.md#what-each-project-is-offered) each project is offered. `packages` are installed packages whose methods it
 gets, and `without` the methods that make no sense there, of Seer's own or of those packages. A project that isn't named has Seer's own. Leave `methods` out and every project is offered

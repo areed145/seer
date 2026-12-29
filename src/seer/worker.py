@@ -43,6 +43,7 @@ class DispatchWorker:
                 continue
             claim.raise_for_status()
             case: dict[str, Any] = (await self.http.get(f"/cases/{task['case_id']}")).json()
+            self.svc.people.read([task, case])
             ans = await self.svc.ask(task["title"], entities=case.get("entities", []), case_id=case["id"],
                                      context={"case": case["title"], "step": task["step"], "opened": case.get("opened"),
                                               **case.get("data", {})},

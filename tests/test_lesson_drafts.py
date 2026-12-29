@@ -107,7 +107,7 @@ async def test_a_closed_case_brings_one_draft_that_nothing_uses(svc: SeerService
     [e] = d.evidence
     assert e.kind == "step" and e.ref == "case_1" and "The garage breaker had tripped" in e.text
     assert d.rests_on == {"happened": [e.key], "why": [e.key], "next_time": [e.key]}, "a line that isn't there is dropped"
-    assert "1234" not in model.asked[0] and "jean decided: Send the electrician" in model.asked[0]
+    assert "1234" not in model.asked[0] and "person 1 decided: Send the electrician" in model.asked[0]
     assert "It ended after 50 minutes: fixed" in model.asked[0]
     assert await drafter.once() == [] and await LessonDrafter(svc).once() == [] and len(model.asked) == 1
     # it is in no list, search, case or answer
