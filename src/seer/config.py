@@ -68,6 +68,7 @@ class InvestigateConfig(Model):
     """Look into each case as it opens in Dispatch, without being asked. Off without this section."""
 
     priority: Literal["low", "normal", "high", "urgent"] = Field("normal", description="The least a case needs")
+    projects: list[str] | None = Field(None, min_length=1, description="Only these projects' cases. Without it, every project's")
     look_back: str = Field("24h", description="How long before a case commands, mode changes and settings count")
     within: str = Field("1h", description="A case that opened longer ago than this is left alone")
     hourly: int = Field(12, ge=1, description="The most cases in an hour, because each is a question to the model")
@@ -83,6 +84,7 @@ class DraftLessonsConfig(Model):
     """Draft a lesson from each case that closes in Dispatch, for a person to accept. Off without this section."""
 
     priority: Literal["low", "normal", "high", "urgent"] = Field("normal", description="The least a case needs")
+    projects: list[str] | None = Field(None, min_length=1, description="Only these projects' cases. Without it, every project's")
     within: str = Field("24h", description="A case that closed longer ago than this is left alone")
     hourly: int = Field(6, ge=1, description="The most cases in an hour, because each is a question to the model")
 
