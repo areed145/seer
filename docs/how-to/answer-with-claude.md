@@ -22,7 +22,26 @@ provider: {type: anthropic, model: claude-opus-5-5, effort: high, max_tokens: 16
 The defaults are `claude-opus-5-5`, adaptive thinking, `effort: high` and server-side refusal fallbacks, so a declined
 request is retried on a fallback model inside the same call.
 
-## 4. Ask
+Claude Sonnet costs half as much as Claude Opus. It starts well at `effort: medium`:
+
+```yaml
+provider: {type: anthropic, model: claude-sonnet-5-6, effort: medium}
+```
+
+## 4. Set the most it may cost
+
+```yaml
+spending: {monthly: 9}
+```
+
+Seer then never sends a request that could take the calendar month past $9. What it does when the limit is reached is under
+[What the model may cost](../explanation/answers.md#what-the-model-may-cost).
+
+Set a limit at Anthropic too, a little above Seer's, in case the key is ever used by something else. Give Seer a
+[workspace](https://platform.claude.com/docs/en/manage-claude/workspaces#setting-workspace-limits) of its own in the Claude Console, make its key there, and set that
+workspace's **Monthly spend limit** under **Spend limits**. Both count a month in UTC.
+
+## 5. Ask
 
 ```bash
 seer -c seer.yaml ask "Why does the sump pump keep cycling?"

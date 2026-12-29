@@ -39,4 +39,4 @@
 | `GET /lessons/{id}` | One lesson, with the `evidence` it rests on when Seer drafted it |
 | `PATCH /lessons/{id}` | Change any field |
 | `DELETE /lessons/{id}` | Forget it |
-| `GET /api/info` | Site, provider, how many lessons and methods, Dispatch link |
+| `GET /api/info` | Site, provider and model, `spending` (what the model cost this `month`: `spent`, `limit`, what is `left`, whether the limit is `reached`, and when it is asked `again`; null when the provider costs nothing), how many lessons and methods, Dispatch link |

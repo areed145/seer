@@ -46,6 +46,13 @@ A provider that can make a model answer in JSON can also have `fill(task, text, 
 
 Raise `seer.providers.CannotFill` when the model is away, refuses, or gives something that doesn't fit.
 
+### Count what it costs
+
+A provider that costs money has a `spending` attribute, None to begin with, which Seer sets, and `most(request)`, the most that a request of so many bytes can cost in
+millionths of a dollar. It calls `spending.ask(model, most)` before each request and `spending.answered(id, tokens)` after it, or `not_sent(id)` or
+`unanswered(id)` when there is no answer. `AnthropicProvider._send` shows how. Without them Seer won't start with
+[`spending.monthly`](../explanation/answers.md#what-the-model-may-cost).
+
 ## 2. Register it
 
 ```toml

@@ -6,6 +6,9 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- A monthly limit on what the model may cost (#75). `spending.monthly` in the config, in dollars: before each request Seer sets aside the most it could cost, and
+  doesn't send one that could go past the limit. Then questions get the lessons that apply, investigations keep their facts, and what Seer drafts by itself
+  waits for the next month. `GET /api/info` and the console say what is spent and left, and an answer's `usage` has `usd`.
 - Each project is offered only its own methods and the general ones (#73). `methods` in the config says which installed packages a project uses and which of
   Seer's own it leaves out. `GET /methods`, `POST /methods/{name}`, `list_methods`, `run_method` and `seer method` take a project.
 - Six more methods (areed145/relay#514): `against_baseline` (a fouled filter or cooler, or a house's energy, at the same conditions), `before_and_after`,
@@ -30,6 +33,8 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Fixed
 
+- A question asked while the model can't be reached is answered with the lessons that apply and says why (#75). It was an error, and a Dispatch step sent to Seer
+  stayed claimed.
 - A method that finds no readings of a tag says that the tag may need its site in front (areed145/relay#638).
 - A method can use a tag that reports only changes and said nothing in the time asked for (#79): it gets the last value before that, at its own time. It was refused
   as having no readings.

@@ -26,7 +26,7 @@ from .db import dumps, iso, loads, now
 from .investigate import table, tidy, when
 from .lesson_drafts import DecidedError, is_person
 from .models import Change, Evidence, KnowledgeDraft, KnowledgePage, Statement
-from .providers import CannotFill
+from .providers import CannotFill, SpendingLimit
 from .settings import parse_duration
 
 if TYPE_CHECKING:
@@ -515,7 +515,7 @@ class PageKeeper:
         self.failed: dict[tuple[str, str], int] = {}
 
     def left(self) -> int:
-        if self.cfg is None or not hasattr(self.svc.provider, "fill"):
+        if self.cfg is None or not hasattr(self.svc.provider, "fill") or not self.svc.may_ask():
             return 0
         since = iso(now() - timedelta(hours=1))
         row = self.svc.db.one("SELECT COUNT(*) AS n FROM seer_page_drafts WHERE at >= ? AND asked_by = ?", (since, self.svc.me))
@@ -538,6 +538,8 @@ class PageKeeper:
                 out.append(await pages.draft(e, asked_by=self.svc.me))
             except DecidedError:
                 continue
+            except SpendingLimit:  # the pages are still looked over
+                left = 0
             except Exception as err:  # one thing must not keep Seer from the others
                 self.failed[e, mark] = self.failed.get((e, mark), 0) + 1
                 said = "the model took too long" if isinstance(err, TimeoutError) else str(err)

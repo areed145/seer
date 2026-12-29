@@ -17,6 +17,7 @@ http:
   consoles: 8                            # how many can be open at once, about 80 MB each
 
 provider: {type: anthropic, model: claude-opus-5-5, effort: high, max_tokens: 16000, fallbacks: true, max_steps: 12}
+spending: {monthly: 9}                   # the most the model may cost in a calendar month, in dollars; no limit without it
 lessons_per_answer: 5
 dispatch: {url: "http://dispatch.local:8100", token: "${DISPATCH_TOKEN}", agent: seer, poll: 15s, learn: true}   # learn: remember the lesson of each retrospective
 lattice: {url: "http://lattice.local:8095", namespace: home, token: "${LATTICE_TOKEN}", timeout: 5}   # optional: pick lessons by what connects to what. A thing this namespace lacks is looked for in the others the token can read
@@ -45,6 +46,16 @@ neighbors:                               # MCP servers Seer reads while it answe
 | `look_back` | How long before the case commands, mode changes and changed settings count |
 | `within` | A case that opened longer ago than this is left alone, such as those already open when you turn this on |
 | `hourly` | The most cases in an hour that Seer looks into by itself, because each is a question to the model. A look that someone asks for doesn't count. The rest wait their turn while they are within `within` |
+
+`spending` holds the model to a [monthly limit](../explanation/answers.md#what-the-model-may-cost):
+
+| Key | Means |
+|---|---|
+| `monthly` | The most dollars in a calendar month, in UTC. A request that could go past it isn't sent. Without the section, what the model costs is counted and not limited |
+| `prices` | Prices by model, for one Seer doesn't know or whose price changed, in dollars for a million tokens: `{claude-sonnet-5-6: {input: 2, output: 10, cache_read: 0.1}}` |
+
+With `monthly`, Seer doesn't start on a model whose price it doesn't know, on a provider that doesn't count what it spends, or when one question may cost more.
+`provider.max_tokens` can be 21000 at most.
 
 `methods` says which [calculations](../explanation/methods.md#what-each-project-is-offered) each project is offered. `packages` are installed packages whose methods it
 gets, and `without` those of Seer's own that make no sense there. A project that isn't named has Seer's own. Leave `methods` out and every project is offered
