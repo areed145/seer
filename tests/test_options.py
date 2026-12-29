@@ -161,6 +161,44 @@ async def test_a_case_that_says_no_loss_has_no_total() -> None:
     assert c.result.flag == "loss_unknown" and c.options[1].hours == 4 and c.options[1].expected is None
 
 
+GAS = {"alarm": "gas", "title": "Gas at the station", "why": "Starting a unit can set it off", "case_id": "case_2"}
+WAIT_ = {"takes": "2d", "costs": 0, "works": 1}
+
+
+def a_step(unsafe: dict[str, Any], **more: Any) -> list[dict[str, Any]]:
+    estimates = DECIDES["estimates"] | {WAIT: WAIT_} | more
+    return [{"id": "t", "decision": DECIDES | {"options": [*DECIDES["options"], WAIT], "estimates": estimates}, "unsafe": unsafe}]
+
+
+async def test_what_isnt_safe_now_has_no_price_and_is_never_the_cheapest() -> None:
+    c = await seer(a_case(tasks=a_step({}))).options_for("case_1")
+    assert next(o for o in c.options if o.cheapest).name == START
+    c = await seer(a_case(tasks=a_step({START: [GAS]}))).options_for("case_1")
+    start = c.options[0]
+    assert (start.expected, start.spent, start.low, start.cheapest, start.unsafe) == (None, None, None, False, [GAS])
+    assert next(o for o in c.options if o.cheapest).name == SEND
+    assert c.result.says.startswith(f"Not {START} now: Gas at the station. Starting a unit can set it off. {SEND} costs least")
+
+
+async def test_what_falls_back_on_something_unsafe_has_no_price_either() -> None:
+    c = await seer(a_case(tasks=a_step({SEND: [GAS]}))).options_for("case_1")
+    start, send, _, wait = c.options
+    assert (start.expected, start.falls_back_on, start.unsafe) == (None, SEND, []) and send.expected is None
+    assert c.result.refused and c.result.says.endswith(f"Only {WAIT} can be priced, so there is nothing to compare it with.")
+    assert wait.expected is None and not any(o.cheapest for o in c.options)
+
+
+async def test_when_nothing_is_safe_it_says_so() -> None:
+    c = await seer(a_case(tasks=a_step({o: [GAS] for o in (START, SEND, WAIT)}))).options_for("case_1")
+    assert c.result.says.endswith("No option can be priced while that stands.") and not any(o.cheapest for o in c.options)
+
+
+async def test_the_risk_of_the_cheapest_is_said_with_it() -> None:
+    risky = DECIDES["estimates"][START] | {"risk": "It can break the unit"}
+    c = await seer(a_case(tasks=a_step({}, **{START: risky}))).options_for("case_1")
+    assert c.result.says.startswith(f"{START} costs least") and c.result.says.endswith("But mind: It can break the unit.")
+
+
 def test_the_route() -> None:
     def get(case: dict[str, Any] | None) -> httpx.Response:
         svc = seer(case)

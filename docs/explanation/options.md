@@ -31,8 +31,10 @@ and shown beside the result.
 
 ## What it doesn't do
 
-- **It doesn't choose.** It says which costs least. Money isn't everything, so an option that is unsafe doesn't belong on the list, and a `risk`
-  in words stands beside the numbers.
+- **It doesn't choose.** It says which costs least. Money isn't everything, so the `risk` of that one is said in the same breath.
+- **It never prices what isn't safe now.** The step in Dispatch says
+  [which alarms make an option unsafe](https://areed145.github.io/dispatch/explanation/processes/#what-isnt-safe-now). While one of them is on, the option has
+  `unsafe` and no total, and so does one that falls back on it (`falls_back_on`). The answer begins with why.
 - **It doesn't guess.** The loss is what the case's alerts say now, or what the site expects (`loses` on the step) until they say as much, and
   `losing_said_by` tells which. When neither says, there is no total, only which option is cheapest below and above some loss. An option without an
   estimate is listed and not compared. A loss in another unit than the step's is refused.
