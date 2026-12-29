@@ -127,6 +127,7 @@ class PrivateConfig(Model):
     """What a model is never told, beside the names, places, emails and phone numbers that Seer finds by itself."""
 
     people: list[str] = Field(default_factory=list, description="Names and sign-in names of people. A model is told person 1")
+    not_people: list[str] = Field(default_factory=list, description="What Seer took for somebody's name and isn't one")
     words: list[str] = Field(default_factory=list, description="Anything else to leave out, such as the name of a street")
 
 

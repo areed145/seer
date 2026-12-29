@@ -352,7 +352,7 @@ class SeerService:
         if type(self.provider) is EchoProvider:  # no model
             return await self.provider.answer(question, lessons, ctx, tools=tools or None)
         veil = self.people.veil()
-        told = VeiledTools(tools, veil, self.people) if tools else None
+        told = VeiledTools(tools, veil) if tools else None
         reply = await self.provider.answer(veil.hide(question), [veil.lesson(x) for x in lessons], veil.hide_all(ctx),
                                            tools=cast("Toolbox | None", told))  # fmt: skip
         reply.text = veil.show(reply.text)

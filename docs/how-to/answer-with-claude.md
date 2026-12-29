@@ -47,7 +47,7 @@ workspace's **Monthly spend limit** under **Spend limits**. Both count a month i
 private: {people: ["Ann Lee", blee]}
 ```
 
-Claude is told "person 1" instead of a name, and never a street address, coordinates, an email address or a phone number. Seer finds most names by itself. List
+Claude is told "person 1" instead of a name, and street addresses, coordinates, email addresses and phone numbers are left out. Seer finds most names by itself. List
 everybody's anyway, with their sign-in names, for those that only stand in free text. More is under
 [What a model isn't told](../explanation/answers.md#what-a-model-isnt-told).
 

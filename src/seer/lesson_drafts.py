@@ -245,6 +245,7 @@ class LessonDrafts:
     def _decide(self, draft_id: str, by: str, state: str, **more: Any) -> LessonDraft:
         if not is_person(by):
             raise PermissionError("only a person can accept or decline a lesson: say who in `by`")
+        self.svc.people.meet(by)
         d = self.get(draft_id)
         if d.state != "waiting":
             raise DecidedError(f"this draft isn't waiting: it is {d.state}" + (f" by {d.decided_by}" if d.decided_by else ""))

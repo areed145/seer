@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from types import SimpleNamespace
 from typing import Any
 
@@ -13,7 +14,7 @@ from seer.bus import MemoryBus
 from seer.config import PrivateConfig
 from seer.db import Database, dumps
 from seer.neighbors import Neighbor, Toolbox
-from seer.private import OUT, People, Veil
+from seer.private import OUT, People, Veil, VeiledTools
 from seer.providers import AnthropicProvider
 from seer.service import SeerService
 
@@ -32,9 +33,9 @@ def veil(*people: str, words: tuple[str, ...] = ()) -> Veil:
 def test_a_name_becomes_a_number_and_comes_back() -> None:
     v = veil("Ann Reed", "blee")
     said = v.hide("Ann Reed, ANN and ann.reed asked blee. Ann's phone, sensor.ann_phone and Reed.")
-    assert said == "person 1, person 1 and person 1 asked person 2. person 1's phone, sensor.person 1_phone and person 1."
+    assert said == "person 1, person 1 and person 1 asked person 2. person 1's phone, sensor.person_1_phone and person 1."
     assert v.show("Person 1 asked person 2, not person 3 or person 12") == "Ann Reed asked blee, not person 3 or person 12"
-    assert v.show("sensor.person 1_phone") == "sensor.Ann Reed_phone"
+    assert v.show("sensor.person_1_phone, person_1") == "sensor.ann_phone, Ann Reed", "an id comes back as it was"
 
 
 @pytest.mark.parametrize("same", ["The reed switch in the annex", "It will trip", "[lsn_01ANN] at 05:00", "Planned maintenance"])
@@ -121,12 +122,140 @@ async def test_a_question_and_what_its_tools_say() -> None:
     await svc.tools.close()
     sent = json.dumps([c["messages"] for c in script.calls], default=str).lower()
     assert not [x for x in ("ann ", "ann\\", "gus", "hal\\", "elm", "main street", "29.7") if x in sent], sent
-    assert asked == ["Ann"], "the tool gets the name"
+    assert asked == ["ann"], "the tool gets the sign-in name"
     assert ans.text == "Ann has it from gus." and ans.question == "What of the boiler does Ann have?"
-    assert ans.steps[0]["args"] == {"person": "Ann"}
+    assert ans.steps[0]["args"] == {"person": "ann"}
 
 
 async def test_a_name_is_known_after_a_restart() -> None:
     db = Database("memory")
     People(PrivateConfig(), db=db).read({"decided_by": "ida"})
     assert People(PrivateConfig(), db=db).veil().hide("Ida's pump") == "person 1's pump"
+
+
+def met(row: Any) -> set[str]:
+    people = People(PrivateConfig())
+    people.read(row)
+    return people.met
+
+
+def test_what_is_no_person_is_not_taken_for_one() -> None:
+    actors = [
+        "trigger:low-space",
+        "page:door-opened",
+        "paging",
+        "visits",
+        "agent:seer",
+        "work order 4711",
+        "2026-12-29T05:00:00Z",
+    ]
+    assert met({"history": [{"actor": a} for a in actors], "caused_by": "a door", "approve_by": "noon"}) == set()
+    people = People(PrivateConfig(not_people=["Front Desk"]))
+    people.read([{"by": "front desk"}, {"by": "night shift"}, {"by": "home-assistant"}, {"by": "person.adam"}])
+    assert people.met == {"night shift", "home-assistant", "adam"}
+    assert people.veil().hide("At night the home is low. A person was at the front desk") == (
+        "At night the home is low. A person was at the front desk")  # fmt: skip
+
+
+def test_every_field_that_says_who() -> None:
+    row = {"holder": "gus", "heard_by": "zoe", "settled_by": "pia", "people": [{"name": "Max Fox"}], "more": '{"done_by": "kim"}'}
+    assert met(row) == {"gus", "zoe", "pia", "Max Fox", "kim"}
+
+
+def test_a_name_that_is_a_word_is_found_where_only_a_name_stands() -> None:
+    people = People(PrivateConfig())
+    people.meet("will")
+    v = people.veil()
+    assert v.hide("will decided: wait. It was changed by will and will hold") == (
+        "person 1 decided: wait. It was changed by person 1 and will hold")  # fmt: skip
+    assert v.hide_all({"by": "will", "text": "it will"}) == {"by": "person 1", "text": "it will"}
+
+
+def test_two_people_are_never_taken_for_each_other() -> None:
+    v = veil("Ann Lee", "Ann Reed", "jean", "adam")
+    said = v.hide("Ann Lee, Ann Reed and Ann. On call: jean adam. Later jean slept. Person 1 is a camera.")
+    assert len(set(v._number.values())) == 5 and "person 1," not in said
+    assert v.show(said) == "Ann Lee, Ann Reed and Ann. On call: jean adam. Later jean slept. Person 1 is a camera."
+    assert v.hide_all({"adam": 3, "Adam": 4}).keys() == {(a := v.hide("adam")), f"{a} (2)"}
+
+
+@pytest.mark.parametrize("place", [
+    "+17135550100", "7135550100", "+44 20 7946 0958", "1200 main street", "1200 MAIN ST", "12 Maple Court", "12 Elm Cove",
+    "29.76, -95.37", "29°45'37\"N",
+])  # fmt: skip
+def test_more_ways_to_write_a_place(place: str) -> None:
+    assert veil().hide(f"It is at {place} now") == f"It is at {OUT} now"
+
+
+@pytest.mark.parametrize("row", [
+    {"location": [29.76041, -95.36982]}, {"geometry": {"x": 29.7, "y": 95.3}}, {"mobile": "555 0100 22"},
+    {"address": {"line": "12 Elm"}},
+    {"zip": 77005}, {"long": 95.3},
+])  # fmt: skip
+def test_fields_that_hold_a_place(row: dict[str, Any]) -> None:
+    assert list(veil().hide_all(row).values()) == [OUT]
+    assert (
+        "9" not in veil().told('Refused: {"note": "x", ' + json.dumps(row)[1:-1].replace("{", "").replace("}", ""))
+        or "geometry" in row
+    )
+
+
+def test_a_result_that_was_cut_off() -> None:
+    v = People(PrivateConfig()).veil()
+    said = v.told('[{"people": ["zoe", "max"], "zip": 77005, "note": "hello\\nzoe slept", "by": "gu')
+    assert not [x for x in ("zoe", "max", "77005", '"gu') if x in said], said
+
+
+async def test_a_long_result_is_changed_before_it_is_cut() -> None:
+    dispatch = FastMCP("dispatch")
+
+    @dispatch.tool(annotations={"readOnlyHint": True})
+    def notes() -> dict[str, Any]:
+        """Notes."""
+        return {"text": "\ngus slept" * 4000, "by": "gus"}
+
+    tools = Toolbox([Neighbor(name="dispatch", url="http://d/mcp")], transports={"dispatch": dispatch})
+    await tools.specs()
+    said, _ = await VeiledTools(tools, veil()).call("dispatch__notes", {})
+    await tools.close()
+    assert "[cut: the result was" in said and "gus" not in said and len(said) < 21_000
+
+
+async def test_what_a_tool_offers_names_nobody() -> None:
+    class Tools:
+        async def specs(self) -> list[dict[str, Any]]:
+            who = {"type": "string", "enum": ["gus"], "description": "Such as Gus"}
+            return [{"name": "t", "description": "Gus's work", "input_schema": {"properties": {"who": who}}}]
+
+    v = veil("gus")
+    [t] = await VeiledTools(Tools(), v).specs()
+    assert "gus" not in json.dumps(t).lower() and v.show_all({"who": "person 1"}) == {"who": "gus"}
+
+
+@pytest.mark.parametrize(
+    "part",
+    [" ", "a", "1", "1.2345 ", "lat ", "A ", "1200 Main ", "1200 Main Street, A ", "a.", '"by": "', "1 ", "+1 ", "ann_", "{"],
+)
+def test_hostile_text_takes_no_time(part: str) -> None:
+    text = "1.2345" + part * (100_000 // len(part))
+    began = time.perf_counter()
+    veil("ann").told(text)
+    veil("ann").told("lat" + text)
+    assert time.perf_counter() - began < 5
+
+
+def test_what_goes_wrong_with_a_name_stops_nothing() -> None:
+    db = Database("memory")
+    people = People(PrivateConfig(), db=db)
+    db.execute("DROP TABLE seer_people")
+    people.read([{"by": "bad\ud800"}, {"by": "nul\x00"}, {"by": "gus"}])
+    assert people.met == {"gus"}
+    assert people.veil().told("[" * 100_000 + "]" * 100_000)
+
+
+def test_a_person_who_confirms_or_decides_is_known(svc: SeerService) -> None:
+    with pytest.raises(LookupError):
+        svc.pages.confirm("ent_PUMP", "stm_1", "zelda")
+    with pytest.raises(LookupError):
+        svc.lesson_drafts.accept("lsd_1", "yan")
+    assert "zelda" in svc.people.met

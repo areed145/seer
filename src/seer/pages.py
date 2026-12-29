@@ -259,10 +259,10 @@ class Pages:
             _number(s.evidence)
             return self._next(page, by.strip())
 
-    @staticmethod
-    def _person(by: str) -> None:
+    def _person(self, by: str) -> None:
         if not is_person(by):
             raise PermissionError("only a person can say what is known: say who in `by`")
+        self.svc.people.meet(by)
 
     # -- what there is to go by ------------------------------------------------------------------------------
     async def facts(self, entity: str) -> list[dict[str, Any]] | None:
@@ -355,6 +355,7 @@ class Pages:
             evidence, unread, seen = await self.gather(entity, page)
             if not evidence:
                 raise DecidedError(f"there is nothing to go by yet: no lesson, case or document is about {name}")
+            self.svc.people.meet(*(e.text.partition(" said that ")[0] for e in evidence if e.kind == "person"))
             async with asyncio.timeout(PATIENCE):
                 got = await self.svc.fill(
                     TASK,

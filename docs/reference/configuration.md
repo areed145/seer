@@ -64,6 +64,7 @@ With `monthly`, Seer doesn't start on a model whose price it doesn't know, on a 
 | Key | Means |
 |---|---|
 | `people` | Names and sign-in names. List everybody in the house or on the crew, because a name that only ever stands in free text can't be told from other words |
+| `not_people` | What Seer took for somebody's name and isn't one, such as the name of a team |
 | `words` | Anything else to leave out, such as the name of a street written on its own |
 
 `methods` says which [calculations](../explanation/methods.md#what-each-project-is-offered) each project is offered. `packages` are installed packages whose methods it

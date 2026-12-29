@@ -7,7 +7,8 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 ### Added
 
 - A model isn't told who somebody is or where a home stands (#88). People go to it as "person 1" and "person 2", and Seer writes the names again in what comes back.
-  Street addresses, coordinates, email addresses and phone numbers are left out. `private.people` and `private.words` in the config add to what Seer finds by itself.
+  Street addresses, coordinates, email addresses and phone numbers are left out. `private.people` and `private.words` in the config add to what Seer finds by itself,
+  and `private.not_people` takes away.
 - The options on a case, compared by what each costs (areed145/relay#635): the method `compare_options`, and `GET /cases/{id}/options`, the MCP tool
   `options_for_case` and `seer options`, which put a case's loss and its step's estimates from Dispatch through it. No model is asked. It needs a Dispatch whose
   steps have `estimates`.

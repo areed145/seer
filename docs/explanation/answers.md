@@ -46,16 +46,17 @@ When the model can't be asked, the answer says why and lists the lessons that ap
 No model needs to know who somebody is or where a home stands. So everything that goes to one is changed first: questions with their context, lessons and
 pages, investigations, drafts, and what tools and methods answer.
 
-- **People** become `person 1`, `person 2` and so on, the same one throughout a request. Seer writes the names again in what comes back, and in what a tool is
+- **People** become `person 1`, `person 2` and so on, the same one for the same name throughout a request. Somebody whose sign-in name isn't their name has a number
+  for each. Seer writes the names again in what comes back, and in what a tool is
   asked, so Conn, the console and the record show them as before. It knows a name from the fields that say who did something, such as `by`, `assignee` or
-  `requested_by`, in anything it has read from another piece, and keeps the names it met. `http.console_person` and
+  `requested_by`, in what it has read from another piece, and keeps the names it met. `http.console_person` and
   [`private.people`](../reference/configuration.md) add to them. First names are found on their own too, and so are last names with their capital.
 - **Places** are left out: street addresses, coordinates, and fields that hold them. So are email addresses and phone numbers, and whatever
-  `private.words` lists. These don't come back in an answer. A model that needs a latitude for a method can't have it: run the method yourself.
+  `private.words` lists. These don't come back in an answer. An id with a name in it, such as `sensor.ann_phone`, is changed too, and comes back as it was. A model that needs a latitude for a method can't have it: run the method yourself.
 
 The names of sites, rooms and equipment do go along, and so does the id of each thing. A name in free text that no field has given and `private.people` doesn't list goes along
-too, because nothing tells it from any other word, so list everybody. An address written in an unusual way can slip through as well: list its street under
-`private.words`. The `echo` provider is no model, and nothing is changed for it.
+too, because nothing tells it from any other word, so list everybody. Places are found by how they are written, so an address, a position or a phone number in an
+unusual form can slip through as well: list the street under `private.words`. If Seer takes a word for a name, list it under `private.not_people`. The `echo` provider is no model, and nothing is changed for it.
 
 ## What the model may cost
 
