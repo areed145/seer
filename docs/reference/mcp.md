@@ -18,6 +18,7 @@ claude mcp add seer -- seer mcp -c /etc/seer/seer.yaml
 | `run_method` | Run one, with `project` only if that project is offered it. It gives a result with its range and basis, or says what is missing |
 | `search_lessons` | Lessons that bear on a question, best first, all or of one `project` |
 | `lessons_for_case` | What earlier cases taught that bears on a Dispatch case, each with why it was picked |
+| `options_for_case` | What each option at the open step of a Dispatch case [is expected to cost](../explanation/options.md), from the site's own estimates |
 | `draft_lesson` | Draft what a closed case taught, for a person to accept, which no agent can |
 | `get_knowledge` | [What is known](../explanation/knowledge.md) about a thing, by its Lattice id, or null |
 | `draft_knowledge` | Draft what is known about a thing, for a person to accept, which no agent can |

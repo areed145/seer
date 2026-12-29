@@ -388,6 +388,19 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
         except PieceAway as e:
             raise HTTPException(502, str(e)) from e
 
+    @app.get("/cases/{case_id}/options", dependencies=g)
+    async def options_for(case_id: str) -> dict[str, Any]:
+        """What each option at the open step of a case in Dispatch is expected to cost, with what is lost until it works. 404 when
+        the step has no options with estimates. It doesn't ask the model, and nothing is kept."""
+        try:
+            return (await svc.options_for(case_id)).model_dump(mode="json")
+        except LookupError as e:
+            raise HTTPException(404, str(e)) from e
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        except PieceAway as e:
+            raise HTTPException(502, str(e)) from e
+
     @app.get("/lessons", dependencies=g)
     async def lessons(q: str | None = None, entity: Annotated[list[str] | None, Query()] = None, project: Project = None,
                       limit: int = Query(50, ge=1, le=500)) -> list[dict[str, Any]]:

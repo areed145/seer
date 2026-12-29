@@ -141,6 +141,24 @@ def _method(cfg: Config, a: argparse.Namespace) -> None:
         sys.exit(f"seer: {e}")
 
 
+def _options(cfg: Config, a: argparse.Namespace) -> None:
+    from .app import build_service
+    from .investigate import PieceAway
+
+    try:
+        c = asyncio.run(build_service(cfg).options_for(a.case))
+    except (LookupError, ValueError, PieceAway) as e:
+        sys.exit(f"seer: {e}")
+    if a.json:
+        print(json.dumps(c.model_dump(mode="json"), indent=2, ensure_ascii=False))
+        return
+    print(c.title)
+    for o in c.options:
+        total = "not compared" if o.expected is None else f"{o.expected:,.0f} (from {o.low:,.0f} to {o.high:,.0f})"
+        print(f"  {o.name}: {total}")
+    print(c.result.says)
+
+
 def _worker(cfg: Config, a: argparse.Namespace) -> None:
     from .app import build_service
     from .worker import DispatchWorker
@@ -207,6 +225,9 @@ def main(argv: list[str] | None = None) -> None:
     mp.add_argument("inputs", nargs="?", help="a JSON file of its inputs, or - to read them from standard input")
     mp.add_argument("--json", action="store_true", help="print the whole result, not only the sentence")
     mp.add_argument("--project", help="only what this project is offered")
+    op = sub.add_parser("options", help="compare the options on a case in Dispatch by what each costs")
+    op.add_argument("case", help="its id in Dispatch")
+    op.add_argument("--json", action="store_true", help="print all of it, with what went in")
     sub.add_parser("worker", help="work Dispatch tasks sent to agent:<name>")
     sub.add_parser("demo", help="lessons and a question, in memory, with no model")
     a = p.parse_args(argv)
@@ -216,5 +237,5 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(f"seer: {e}")
     {None: _console, "serve": _serve, "mcp": _mcp, "ask": _ask, "draft": _draft, "draft-process": _draft_process,
      "investigate": _investigate,
-     "lesson": _lesson, "method": _method, "worker": _worker,
+     "lesson": _lesson, "method": _method, "options": _options, "worker": _worker,
      "demo": _demo}[a.cmd](cfg, a)

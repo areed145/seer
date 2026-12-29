@@ -6,6 +6,9 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- The options on a case, compared by what each costs (areed145/relay#635): the method `compare_options`, and `GET /cases/{id}/options`, the MCP tool
+  `options_for_case` and `seer options`, which put a case's loss and its step's estimates from Dispatch through it. No model is asked. It needs a Dispatch whose
+  steps have `estimates`.
 - `investigate.projects` and `draft_lessons.projects` say whose cases Seer asks the model about by itself (#80), so that an
   exercise's cases don't use up the homes' limit. Dispatch steps sent to Seer and `draft_knowledge` still count for every project.
 - A monthly limit on what the model may cost (#75). `spending.monthly` in the config, in dollars: before each request Seer sets aside the most it could cost, and
