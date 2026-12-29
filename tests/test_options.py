@@ -141,6 +141,21 @@ async def test_what_the_site_expects_counts_until_the_case_says_as_much() -> Non
         assert c.losing and (c.losing["value"], c.losing_said_by) == (used, by) and c.result.value
 
 
+async def test_a_loss_in_another_unit_leaves_what_the_site_expects() -> None:
+    decides = DECIDES | {"loses": {"value": 400, "unit": "bbl/d"}, "opens": {START: "start", "*": "send"}}
+    tasks = [{"id": "t", "decision": decides}]
+    c = await seer(a_case(tasks=tasks, loss={"value": 3, "unit": "wells"})).options_for("case_1")
+    assert (c.losing_said_by, c.losing) == ("site", {"value": 400, "unit": "bbl/d"}) and c.result.value
+    assert [o.opens for o in c.options] == ["start", "send", "send"]
+
+
+async def test_sums_that_differ_by_rounding_are_the_same() -> None:
+    """Three times 0.1 h, and 0.3 h: the second is less by rounding only, so no loss makes its price worth it."""
+    ways = [{"name": "A", "hours": 0.1 + 0.2, "costs": 0, "works": 1}, {"name": "B", "hours": 0.3, "costs": 100, "works": 1}]
+    r = await run("compare_options", ways=ways, worth=2.5, unit="bbl/d", money="$", losing=400)
+    assert [x["option"] for x in r.detail["cheapest_by_loss"]] == ["A"]
+
+
 async def test_a_case_that_says_no_loss_has_no_total() -> None:
     c = await seer(a_case(loss=None)).options_for("case_1")
     assert c.result.flag == "loss_unknown" and c.options[1].hours == 4 and c.options[1].expected is None

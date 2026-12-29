@@ -67,8 +67,7 @@ async def compare(case: dict[str, Any], methods: Register) -> Comparison:
     decision, losing = at["decision"], case.get("loss")
     estimates, worth, opens = decision["estimates"], decision["worth"], decision.get("opens") or {}
     said_by, usual = "case" if losing else None, decision.get("loses")
-    less = losing and usual and losing["unit"] == usual["unit"] and losing["value"] < usual["value"]
-    if usual and (less or not losing):
+    if usual and (not losing or losing["unit"] != usual["unit"] or losing["value"] < usual["value"]):
         losing, said_by = usual, "site"
     ways = [_way(o, estimates[o]) for o in decision["options"] if o in estimates]
     if len(ways) < 2:
@@ -81,7 +80,8 @@ async def compare(case: dict[str, Any], methods: Register) -> Comparison:
     found = {r["option"]: r for r in result.detail.get("options") or []}
     keys = ("spent", "lost", "expected", "low", "high", "hours")
     options = [
-        ComparedOption(name=o, estimate=estimates.get(o), opens=opens.get(o), cheapest=o == result.detail.get("cheapest"),
+        ComparedOption(name=o, estimate=estimates.get(o), opens=opens.get(o, opens.get("*")),
+                       cheapest=o == result.detail.get("cheapest"),
                        **{k: found.get(o, {}).get(k) for k in keys})
         for o in decision["options"]
     ]  # fmt: skip

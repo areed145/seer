@@ -83,7 +83,7 @@ def _ranges(sums: list[_Sum]) -> list[tuple[_Sum, float, float | None]]:
     """Which option costs least from which rate of loss to which, in money an hour. Exact: each cost is a straight line."""
     now, since = _cheapest(sums, 0)[0], 0.0
     out: list[tuple[_Sum, float, float | None]] = []
-    while faster := [s for s in sums if s.hours < now.hours]:
+    while faster := [s for s in sums if s.hours < now.hours - 1e-9]:  # sums that differ by rounding are the same
         until, then = min((((s.money - now.money) / (now.hours - s.hours), s) for s in faster), key=lambda x: (x[0], x[1].hours))
         if until > since:
             out.append((now, since, until))
