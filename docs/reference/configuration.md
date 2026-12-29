@@ -43,6 +43,7 @@ neighbors:                               # MCP servers Seer reads while it answe
 | Key | Means |
 |---|---|
 | `priority` | The least a case needs: `low`, `normal`, `high` or `urgent` |
+| `projects` | Only [these projects'](../explanation/answers.md#one-project-at-a-time) cases, such as `[home]`. Without it, every project's. Dispatch says whose a case is, by its site, and has to have the project. A look or a draft that someone asks for isn't held back |
 | `look_back` | How long before the case commands, mode changes and changed settings count |
 | `within` | A case that opened longer ago than this is left alone, such as those already open when you turn this on |
 | `hourly` | The most cases in an hour that Seer looks into by itself, because each is a question to the model. A look that someone asks for doesn't count. The rest wait their turn while they are within `within` |
@@ -71,6 +72,7 @@ provider with a model:
 | Key | Means |
 |---|---|
 | `priority` | The least a case needs |
+| `projects` | Only [these projects'](../explanation/answers.md#one-project-at-a-time) cases, such as `[home]`. Without it, every project's. Dispatch says whose a case is, by its site, and has to have the project. A look or a draft that someone asks for isn't held back |
 | `within` | A case that closed longer ago than this is left alone |
 | `hourly` | The most cases in an hour that Seer asks the model about by itself. The rest wait their turn while they are within `within` |
 

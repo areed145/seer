@@ -45,6 +45,8 @@ class Projects:
         self.known = False  # whether a piece has said which there are
         self.wake = asyncio.Event()
         self._things: dict[str, str | None] = {}
+        self._checked: set[str] = set()  # projects that Dispatch has, of those Seer is told to keep to
+        self._missing: set[str] = set()
 
     # -- which there are -------------------------------------------------------------------------------------
     async def listed(self) -> list[dict[str, Any]]:
@@ -145,6 +147,28 @@ class Projects:
             return project if project is None or project in others else self.own
 
         return lambda x: place is not None and of(x.project) == of(place)
+
+    async def cases(self, names: list[str] | None, state: str, limit: int) -> list[dict[str, Any]]:
+        """Dispatch's cases, or only these projects'. Dispatch says whose each is, by its site. One that Dispatch doesn't know a
+        project of gets none, rather than everybody's."""
+        link = self.svc.cfg.dispatch
+        assert link.url
+        http = self.svc.links.client(link.url, link.token, 10)
+        ask: dict[str, Any] = {"state": state, "limit": limit}
+        if names is None:
+            rows: list[dict[str, Any]] = (await http.get("/cases", params=ask)).raise_for_status().json()
+            return rows
+        if not self._checked.issuperset(names):  # an older Dispatch has no projects, and would send every case
+            self._checked = {r["name"] for r in await self._from_dispatch()}
+            missing = set(names) - self._checked
+            if missing and missing != self._missing:
+                log.warning("Dispatch has no project %s, so Seer looks into none of its cases", ", ".join(sorted(missing)))
+            self._missing = missing
+        found: list[dict[str, Any]] = []
+        for name in dict.fromkeys(names):
+            if name in self._checked:
+                found += (await http.get("/cases", params=ask | {"project": name})).raise_for_status().json()
+        return found
 
     # -- which one a row is part of ---------------------------------------------------------------------------
     async def of(self, entities: list[str], case_id: str | None, said: str | None = None) -> str | None:

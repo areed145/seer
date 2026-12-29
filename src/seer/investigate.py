@@ -551,11 +551,7 @@ class Investigator:
 
     async def waiting(self) -> list[dict[str, Any]]:
         """The open cases to look into, most urgent first, and those that went wrong before last."""
-        link = self.svc.cfg.dispatch
-        assert link.url
-        r = await self.svc.links.client(link.url, link.token, 10).get("/cases", params={"state": "open", "limit": 200})
-        r.raise_for_status()
-        got = r.json()
+        got = await self.svc.projects.cases(self.cfg.projects, "open", 200)
         self.failed = {i: n for i, n in self.failed.items() if i in {c["id"] for c in got}}
         rows = [c for c in got if self.due(c)]
         return sorted(rows, key=lambda c: (c["id"] in self.failed, -PRIORITIES.index(c["priority"]), str(c["opened"])))

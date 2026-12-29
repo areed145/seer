@@ -225,6 +225,57 @@ async def test_an_investigation_names_only_its_own_projects_cases_and_commands(m
     assert inv.unread["other cases"] == inv.unread["commands"] == "Seer can't tell yet which project this case is part of"
 
 
+async def test_seer_looks_into_and_learns_from_only_the_projects_it_is_told(caplog: pytest.LogCaptureFixture) -> None:
+    from seer.db import iso, now
+    from seer.investigate import Investigator
+    from seer.lesson_drafts import LessonDrafter
+
+    pieces, at = Pieces(), iso(now())
+    more = {"priority": "high", "opened": at, "closed": at, "state": "open"}
+    field = [CASES[c] | more for c in ("case_well", "case_far", "case_thing")]
+    pieces.open = {"home": [CASES["case_house"] | more], "field": field}
+    svc = seer(pieces, investigate={"projects": ["home"]}, draft_lessons={"projects": ["home"]})
+    worker = Investigator(svc)
+    assert [c["id"] for c in await worker.waiting()] == ["case_house"]
+    pieces.asked.clear()
+    assert [c["id"] for c in await worker.waiting()] == ["case_house"] and pieces.asked == ["/cases"]
+    assert len(await Investigator(seer(pieces, investigate={})).waiting()) == 4
+    assert len(await Investigator(seer(pieces, investigate={"projects": ["home", "field"]})).waiting()) == 4
+
+    drafted: list[str] = []
+
+    async def draft(case_id: str, *, asked_by: str) -> None:
+        drafted.append(case_id)
+
+    svc.lesson_drafts.draft = draft  # type: ignore[assignment,method-assign]
+    for c in (c for its in pieces.open.values() for c in its):
+        c["state"] = "closed"
+    await LessonDrafter(svc).once()
+    assert drafted == ["case_house"]
+
+    worker = Investigator(seer(pieces, investigate={"projects": ["hme"]}))
+    assert await worker.waiting() == [] == await worker.waiting()
+    assert caplog.text.count("Dispatch has no project hme") == 1
+    with pytest.raises(ValueError, match="at least 1"):
+        config(dispatch={"url": "http://dispatch"}, investigate={"projects": []})
+
+
+async def test_a_dispatch_without_projects_gives_none_rather_than_all() -> None:
+    from seer.db import iso, now
+    from seer.investigate import Investigator
+
+    pieces = Pieces()
+    case = CASES["case_well"] | {"priority": "high", "opened": iso(now()), "state": "open"}
+
+    def older(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/projects":
+            return httpx.Response(404)
+        return httpx.Response(200, json=[case]) if req.url.path == "/cases" else pieces(req)
+
+    svc = seer(older, investigate={"projects": ["home"]})  # type: ignore[arg-type]
+    assert await Investigator(svc).waiting() == []
+
+
 async def test_lessons_while_the_pieces_that_know_the_projects_are_away() -> None:
     pieces = Pieces()
     svc = seer(pieces)
