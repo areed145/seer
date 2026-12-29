@@ -6,6 +6,9 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- A model isn't told who somebody is or where a home stands (#88). People go to it as "person 1" and "person 2", and Seer writes the names again in what comes back.
+  Street addresses, coordinates, email addresses and phone numbers are left out. `private.people` and `private.words` in the config add to what Seer finds by itself,
+  and `private.not_people` takes away.
 - An option that isn't safe now is left out of the comparison (areed145/relay#671), with those that fall back on it. The answer says why before it says what
   anything costs, and the cheapest option's risk is said with it. It needs a Dispatch whose tasks have `unsafe`.
 - The options on a case, compared by what each costs (areed145/relay#635): the method `compare_options`, and `GET /cases/{id}/options`, the MCP tool

@@ -17,6 +17,7 @@ import copy
 import json
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -103,9 +104,13 @@ def _text(result: Any) -> str:
         text = json.dumps(data, default=str)
     else:
         text = "\n".join(getattr(c, "text", "") for c in getattr(result, "content", []) or [] if hasattr(c, "text"))
-    if len(text) > MAX_RESULT_CHARS:
-        text = text[:MAX_RESULT_CHARS] + f"\n[cut: the result was {len(text)} characters]"
     return text
+
+
+def _cut(text: str, was: int) -> str:
+    if len(text) <= MAX_RESULT_CHARS and was <= 5 * MAX_RESULT_CHARS:
+        return text
+    return text[:MAX_RESULT_CHARS] + f"\n[cut: the result was {was} characters]"
 
 
 def _data(result: Any) -> Any:
@@ -210,14 +215,20 @@ class Toolbox:
                             "input_schema": _schema(t)})
         return out
 
-    async def call(self, name: str, args: dict[str, Any], *, context: dict[str, Any] | None = None) -> tuple[str, ToolCall]:
-        """Run one tool. Returns the text the model sees and the record kept on the answer. Never raises."""
+    async def call(self, name: str, args: dict[str, Any], *, context: dict[str, Any] | None = None,
+                   tell: Callable[[str], str] = str) -> tuple[str, ToolCall]:
+        """Run one tool. Returns the text the model sees, as ``tell`` puts it, and the record kept on the answer. Never raises."""
         started = time.perf_counter()
         neighbor, _, tool = name.partition(SEP)
         server = self._servers.get(neighbor)
 
         def done(text: str, ok: bool, note: str | None = None) -> tuple[str, ToolCall]:
-            return text, ToolCall(name, args, ok, round(time.perf_counter() - started, 3), note)
+            try:
+                said = _cut(tell(text[: 5 * MAX_RESULT_CHARS]), len(text))
+            except Exception:  # what is told couldn't be made safe to tell, so it isn't
+                log.exception("the answer of %s can't be told", name)
+                said, ok = f"{name} gave an answer that Seer can't read.", False
+            return said, ToolCall(name, args, ok, round(time.perf_counter() - started, 3), note)
 
         if neighbor == METHOD and self.methods:
             try:

@@ -138,7 +138,7 @@ async def test_a_question_with_tools_is_held_to_it_at_every_turn() -> None:
         async def specs(self) -> list[dict[str, Any]]:
             return [{"name": "method__list", "description": "Lists", "input_schema": {"type": "object", "properties": {}}}]
 
-        async def call(self, name: str, args: dict[str, Any], *, context: dict[str, Any] | None = None) -> Any:
+        async def call(self, name: str, args: dict[str, Any], *, context: dict[str, Any] | None = None, **_: Any) -> Any:
             class Record:
                 ok = True
 

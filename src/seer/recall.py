@@ -10,6 +10,7 @@ by the entity they name and by their words.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -52,14 +53,22 @@ class Connections:
         self.cfg = cfg
         self._transport = transport
         self._clients: dict[str, httpx.AsyncClient] = {}
+        self.heard: Callable[[Any], None] | None = None  # told what each piece answered, to learn who is in it
         self._spaces: dict[str, str] = {}  # an entity that isn't in the configured namespace, and the one it is in
 
     def client(self, url: str, token: str | None, timeout: float) -> httpx.AsyncClient:
         if url not in self._clients:
             headers = {"Authorization": f"Bearer {token}"} if token else {}
             self._clients[url] = httpx.AsyncClient(base_url=url.rstrip("/"), headers=headers, timeout=timeout,
-                                                   transport=self._transport, limits=KEPT)
+                                                   transport=self._transport, limits=KEPT,
+                                                   event_hooks={"response": [self._hear]})
         return self._clients[url]
+
+    async def _hear(self, r: httpx.Response) -> None:
+        if self.heard and r.is_success:
+            await r.aread()
+            with contextlib.suppress(ValueError):
+                self.heard(r.json())
 
     async def of_entity(self, entity: str, path: str = "", **params: str) -> httpx.Response:
         """What Lattice says of an entity, in whichever namespace has it: the configured one, or another that this token can

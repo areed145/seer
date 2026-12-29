@@ -31,6 +31,8 @@ class OllamaProvider:
 
 - `cited` lists the lesson ids the answer used. Keep only ids that were really given.
 - `tools` is the neighbors' toolbox; a provider without tool use can ignore it.
+- People are `person 1`, `person 2` in all that a provider is given ([why](../explanation/answers.md#what-a-model-isnt-told)). Leave them so: Seer writes the names
+  again.
 - `Reply` also takes `usage` (token counts) and `steps` (tool calls), which are kept on the answer.
 
 ### Draft too

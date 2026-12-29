@@ -9,7 +9,7 @@ import asyncio
 import contextlib
 import logging
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 from urllib.parse import quote
 
 import httpx
@@ -30,8 +30,9 @@ from .models import AlarmDraft, Answer, Evidence, Investigation, Lesson, Process
 from .neighbors import Toolbox
 from .options import Comparison, compare
 from .pages import KNOWN, PageKeeper, Pages
+from .private import People, VeiledTools
 from .process_drafts import ProcessDrafter
-from .providers import CannotFill, EchoProvider, Filled, Provider, build_provider, fill
+from .providers import CannotFill, EchoProvider, Filled, Provider, Reply, build_provider, fill
 from .recall import Connections, began, context_alarm, context_root, recall
 from .spending import Spending
 
@@ -74,6 +75,8 @@ class SeerService:
         self.provider = provider or build_provider(cfg.provider)
         self._count_spending()
         self.links = links or Connections(cfg)
+        self.people = People(cfg.private, cfg.http.console_person, db=db)
+        self.links.heard = self.people.read
         self.methods = Register(self.history if cfg.sigint.url else None)
         self._check_methods()
         self.tools = tools if tools is not None else Toolbox(cfg.neighbors, methods=self.methods)
@@ -297,6 +300,8 @@ class SeerService:
         """Find the lessons that bear on the question, ask the provider, and keep the answer. ``project`` is the one that whoever
         asks is looking at, for a question that names no thing or case."""
         ctx = dict(context or {})
+        self.people.meet(asked_by)
+        self.people.read(ctx)
         about = ctx
         # Whoever asks may have said only which case it is about: when that began decides too.
         if case_id and self.cfg.dispatch.url and began(ctx, ctx.get("opened")) is None:
@@ -320,7 +325,7 @@ class SeerService:
         place = await self.projects.of(list(entities or []), case_id, project)
         tools = self.tools.offering(self.methods_of(place)) if self.cfg.methods and self.tools.methods else self.tools
         try:
-            reply = await self.provider.answer(question, lessons, ctx, tools=tools or None)
+            reply = await self._answer(question, lessons, ctx, tools)
         except CannotFill as e:  # what Seer has learned still helps
             reply = await EchoProvider().answer(question, lessons, ctx)
             reply.text = f"Seer couldn't ask its model: {e}.\n\n{reply.text}"
@@ -342,8 +347,23 @@ class SeerService:
                                entities=ans.entities, correlation=correlation, actor=asked_by)
         return ans
 
+    async def _answer(self, question: str, lessons: list[RecalledLesson], ctx: dict[str, Any], tools: Toolbox) -> Reply:
+        """Every question to a model goes through here, so that it isn't told who anybody is (:mod:`seer.private`)."""
+        if type(self.provider) is EchoProvider:  # no model
+            return await self.provider.answer(question, lessons, ctx, tools=tools or None)
+        veil = self.people.veil()
+        told = VeiledTools(tools, veil) if tools else None
+        reply = await self.provider.answer(veil.hide(question), [veil.lesson(x) for x in lessons], veil.hide_all(ctx),
+                                           tools=cast("Toolbox | None", told))  # fmt: skip
+        reply.text = veil.show(reply.text)
+        return reply
+
     async def fill(self, task: str, text: str, schema: dict[str, Any]) -> Filled:
-        return await fill(self.provider, task, text, schema)
+        """Every form a model fills in goes through here, so that it isn't told who anybody is (:mod:`seer.private`)."""
+        veil = self.people.veil()
+        got = await fill(self.provider, task, veil.hide(text), veil.hide_form(schema))
+        got.data = veil.show_all(got.data)
+        return got
 
     async def draft_alarm(self, text: str) -> AlarmDraft:
         """Turn a sentence into a draft alarm in Sigint, for a person to check (:mod:`seer.drafts`)."""

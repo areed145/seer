@@ -31,7 +31,7 @@ Seer keeps these facts at once, with `weighing` set, so they are on the case whi
 
 ## Then the causes
 
-The provider gets those lines and nothing else, and names up to four possible causes, the likeliest first. Each has a verdict:
+The provider gets those lines and nothing else, [without the names of people](answers.md#what-a-model-isnt-told), and names up to four possible causes, the likeliest first. Each has a verdict:
 
 | Verdict | Means |
 |---|---|
