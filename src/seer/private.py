@@ -68,26 +68,31 @@ NOBODY = set(
 # first names that are words too, so they count only with their capital
 WORDS = set(
     "ace amber an april art august autumn bay bill bob brook chance chase chip clay cliff dale dawn dean do drew faith frank "
-    "gene glen grace grant guy hazel heath holly hope hunter iris ivy jack jade joy june lane lee long mark mason max may miles mill "
-    "noble olive page pat pearl penny pierce ray reed rich rob robin rock rod rose ruby rusty sandy sky skip sue summer "
+    "gene glen grace grant guy hazel heath holly hope hunter iris ivy jack jade joy june lane lee long mark mason max may miles "
+    "mill noble olive page pat pearl penny pierce ray reed rich rob robin rock rod rose ruby rusty sandy sky skip sue summer "
     "victor van violet wade will young".split()
 )
 MONTHS = {"april", "august", "may", "june"}
 
 _GAP = r"[ \t]{0,3}"
 _STREET = r"Avenue|Ave|Boulevard|Blvd|Highway|Hwy|Lane|Ln|Parkway|Pkwy|Road|Rd|Street|St"  # in any letters
-_CAPITAL = r"Circle|Court|Cove|Drive|Place|Terrace|Trail"
-_MAYBE = r"Cir|Ct|Dr|Loop|Pl|Ter|Trl|Way"  # equipment has these too: a long number only
+_FULL = r"Avenue|Boulevard|Lane|Road|Street|St|Rd|Ave|Blvd"
+_CAPITAL = r"Circle|Court|Cove"
+_MAYBE = r"Cir|Ct|Dr|Drive|Loop|Pl|Place|Ter|Terrace|Trail|Trl|Way"  # equipment has these too: a long number only
 _NAMED = r"[ \t]{1,3}(?:[A-Z0-9][\w'’.-]{0,20}[ \t]{1,3}){1,4}"  # one to four words that begin with a capital
-_ANY = r"[ \t]{1,3}(?:[\w'’.-]{1,20}[ \t]{1,3}){1,3}"
-_FINER = r"[-+]?\d{1,3}\.\d{4,20}"
+_SMALL = (
+    r"a|an|and|at|by|down|from|in|is|near|of|off|on|per|the|to|up|was|"
+    r"amps?|bar|bbl|days?|feet|ft|gpm|hours?|hp|hz|kw|minutes?|psi|rpm|seconds?|volts?"
+)
+_ANY = rf"[ \t]{{1,3}}(?:(?!(?:{_SMALL})\b)[a-zA-Z][\w'’-]{{0,20}}[ \t]{{1,3}}){{1,3}}"
+_FINER = r"[-+]?\d{2,3}\.\d{4,20}"
 _FINE = rf"{_FINER}{_GAP}°?{_GAP}"
 PLACES = re.compile(
     "|".join(
         [
             r"(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}",
             # a street address, with the town, the state and its code if they follow
-            rf"\b(?:\d{{1,6}}[A-Za-z]?{_NAMED}(?i:{_STREET})|\d{{2,6}}{_ANY}(?i:{_STREET})|\d{{1,6}}[A-Za-z]?{_NAMED}(?:{_CAPITAL})"
+            rf"\b(?:\d{{1,6}}[A-Za-z]?{_NAMED}(?i:{_STREET})|\d{{3,6}}(?i:{_ANY}(?:{_FULL}))|\d{{1,6}}[A-Za-z]?{_NAMED}(?:{_CAPITAL})"
             rf"|\d{{3,6}}[A-Za-z]?{_NAMED}(?:{_MAYBE}))\b\.?"
             r"(?:,?[ \t]{1,3}(?:Apt|Unit|Suite|#)\.?[ \t]{0,3}\w{1,8})?"
             r"(?:,[ \t]{0,3}[A-Z][\w.'’-]{0,20}(?:[ \t][A-Z][\w.'’-]{0,20}){0,3},?"
@@ -102,7 +107,7 @@ PLACES = re.compile(
             r"(?<![\w.+])\+[1-9]\d{7,14}(?![\d.])",
             r"(?<![\w.+])\+\d{1,3}(?:[ -]\(?\d{2,5}\)?){2,5}(?![\d.])",
             r"(?<![\w.])(?:1[-. ]?)?(?:\(\d{3}\)[ \t]{0,3}|\d{3}[-. ])\d{3}[-. ]\d{4}(?![\w.]\d|\w)",
-            r"(?<![\w.+-])[2-9]\d{2}[2-9]\d{6}(?![\w.]\d|\w)",  # ten digits, and no time in seconds
+            r"(?i:(?<=call )|(?<=cell )|(?<=phone )|(?<=text )|(?<=mobile )|(?<=phone: ))\d{10}(?!\w)",  # not a serial number
         ]
     )
 )
@@ -252,7 +257,7 @@ class Veil:
             for i, w in enumerate(split):
                 if len(w) < (2 if i == 0 else 3) or w.lower() in NOBODY:
                     continue
-                parts.setdefault(w.lower(), set()).add(name)
+                parts.setdefault(w.lower(), set()).add(self._of[name.lower()])  # ann.lee is Ann Lee
                 if i or w.lower() in WORDS:
                     exact |= {w[0].upper() + w[1:], w.upper()}
                 else:
@@ -262,9 +267,10 @@ class Veil:
         some = f"(?:(?i:{_any(anyhow)})|{_any(exact)})"
         # a name that is a word, in small letters, where only a name can stand
         said = r"decided:|asked for|did “|said that"
-        some += rf"|(?<=\bby )(?i:{_any(exact)})|(?i:{_any(exact)})(?= (?:{said}))"
+        at = r"(?<=\bby )|(?<=person:)|(?<=\(now: )|(?<=\"person\": \")"
+        some += rf"|(?:{at})(?i:{_any(exact)})|(?i:{_any(exact)})(?= (?:{said}))"
         self._names = re.compile(rf"(?<![^\W_])(?:{some})(?![^\W_])")
-        self._in_ids = re.compile(rf"(?<![^\W_])(?i:{_any(anyhow | exact)})(?![^\W_])")
+        self._in_ids = re.compile(rf"(?<![^\W_])(?i:{_any(anyhow)})(?![^\W_])|(?<![^\W_])(?:{_any(exact)})(?![^\W_])")
 
     def _written(self, m: re.Match[str]) -> str:
         who = self._person(m)
@@ -368,7 +374,7 @@ class Veil:
 
     def show_all(self, x: Any) -> Any:
         if isinstance(x, str):
-            return self._name.get(x.lower().replace("_", " ")) or self.show(x)
+            return self._picks.get(x) or self._name.get(x.lower().replace("_", " ")) or self.show(x)
         if isinstance(x, dict):
             return {self.show(k) if isinstance(k, str) else k: self.show_all(v) for k, v in x.items()}
         return [self.show_all(v) for v in x] if isinstance(x, list) else x
@@ -389,7 +395,7 @@ class Veil:
         def out(m: re.Match[str]) -> str:
             if _says_who(m[1]):
                 return re.sub(r'(?<=")[^"]+(?="|$)', lambda x: str(self._who(x[0])), m[0])
-            v = m[2] or (["-"] if m[3] else float(m[4]) if re.fullmatch(r"[-+]?\d+\.\d+", m[4]) else m[4])
+            v = m[2] if m[2] is not None else (["-"] if m[3] else float(m[4]) if re.fullmatch(r"[-+]?\d+\.\d+", m[4]) else m[4])
             hidden = _place(m[1], v) or (m[1].lower() in ("address", "location", "position", "center") and "." in (m[3] or ""))
             return f'"{m[1]}": "{OUT}"' if hidden else m[0]
 

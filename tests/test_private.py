@@ -57,7 +57,10 @@ def test_places_and_ways_to_reach_somebody_are_left_out(place: str) -> None:
 
 
 @pytest.mark.parametrize("same", [
-    "3 Hot Water Loop", "57 °F, below the limit of 60 °F", "2 Pump Dr", "from 12.5, 13.25 to 14.0", "2026-12-29T05:00:00+00:00",
+    "3 Hot Water Loop", "Compressor 2 Main Drive tripped", "Pump 3 Variable Frequency Drive fault", "Fan 1 VFD Drive at 57 Hz",
+    "It read 80 psi. The road is wet", "57 psi near the road", "24 hours on the road", "1200 rpm at the road",
+    "1.23456, 2.34567 bbl",
+    "Serial 5552345678", "57 °F, below the limit of 60 °F", "2 Pump Dr", "from 12.5, 13.25 to 14.0", "2026-12-29T05:00:00+00:00",
     "It ran for as long as 3.5 hours", "The valve's position is 45.25 %", "It ended after 1,204 minutes",
 ])  # fmt: skip
 def test_readings_stay(same: str) -> None:
@@ -180,7 +183,7 @@ def test_two_people_are_never_taken_for_each_other() -> None:
 
 
 @pytest.mark.parametrize("place", [
-    "+17135550100", "7135550100", "+44 20 7946 0958", "1200 main street", "1200 MAIN ST", "12 Maple Court", "12 Elm Cove",
+    "+17135550100", "+44 20 7946 0958", "1200 main street", "1200 MAIN ST", "12 Maple Court", "12 Elm Cove",
     "29.76, -95.37", "29°45'37\"N",
 ])  # fmt: skip
 def test_more_ways_to_write_a_place(place: str) -> None:
@@ -259,3 +262,32 @@ def test_a_person_who_confirms_or_decides_is_known(svc: SeerService) -> None:
     with pytest.raises(LookupError):
         svc.lesson_drafts.accept("lsd_1", "yan")
     assert "zelda" in svc.people.met
+
+
+async def test_a_tool_never_raises() -> None:
+    v = veil()
+    assert v.told('refused: {"reason": "", "by": "gus"}') == 'refused: {"reason": "", "by": "person 1"}'
+    assert v.told('{"id": "a", "outcome": ""}\n{"id": "b", "outcome": ""}')
+
+    def bad(_: str) -> str:
+        raise ValueError
+
+    said, call = await Toolbox([]).call("x__y", {}, tell=bad)
+    assert "can't read" in said and not call.ok
+
+
+def test_a_sign_in_name_is_the_same_person_as_the_name() -> None:
+    v = veil("Ann Lee", "ann.lee")
+    assert v.hide("have Ann check, person:ann.lee") == "have person 1 check, person:person 1"
+
+
+def test_a_sign_in_name_that_is_a_word_in_a_draft() -> None:
+    said = veil("will").hide('{"person": "will"} person:will role:ops (now: will) it will run. call 7135550100')
+    assert said == f'{{"person": "person 1"}} person:person 1 role:ops (now: person 1) it will run. call {OUT}'
+    assert veil("Ann Reed").hide("reed-switch") == "reed-switch"
+
+
+def test_a_pick_comes_back_exactly() -> None:
+    v = veil("Adam")
+    picks = v.hide_form({"enum": ["adam", "Adam"]})["enum"]
+    assert v.show_all(picks) == ["adam", "Adam"]

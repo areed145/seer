@@ -107,10 +107,10 @@ def _text(result: Any) -> str:
     return text
 
 
-def _cut(text: str) -> str:
-    if len(text) <= MAX_RESULT_CHARS:
+def _cut(text: str, was: int) -> str:
+    if len(text) <= MAX_RESULT_CHARS and was <= 5 * MAX_RESULT_CHARS:
         return text
-    return text[:MAX_RESULT_CHARS] + f"\n[cut: the result was {len(text)} characters]"
+    return text[:MAX_RESULT_CHARS] + f"\n[cut: the result was {was} characters]"
 
 
 def _data(result: Any) -> Any:
@@ -223,7 +223,12 @@ class Toolbox:
         server = self._servers.get(neighbor)
 
         def done(text: str, ok: bool, note: str | None = None) -> tuple[str, ToolCall]:
-            return _cut(tell(text)), ToolCall(name, args, ok, round(time.perf_counter() - started, 3), note)
+            try:
+                said = _cut(tell(text[: 5 * MAX_RESULT_CHARS]), len(text))
+            except Exception:  # what is told couldn't be made safe to tell, so it isn't
+                log.exception("the answer of %s can't be told", name)
+                said, ok = f"{name} gave an answer that Seer can't read.", False
+            return said, ToolCall(name, args, ok, round(time.perf_counter() - started, 3), note)
 
         if neighbor == METHOD and self.methods:
             try:
