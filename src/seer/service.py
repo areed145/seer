@@ -31,8 +31,9 @@ from .neighbors import Toolbox
 from .options import Comparison, compare
 from .pages import KNOWN, PageKeeper, Pages
 from .process_drafts import ProcessDrafter
-from .providers import Filled, Provider, build_provider, fill
+from .providers import CannotFill, EchoProvider, Filled, Provider, build_provider, fill
 from .recall import Connections, began, context_alarm, context_root, recall
+from .spending import Spending
 
 log = logging.getLogger("seer")
 
@@ -71,12 +72,42 @@ class SeerService:
             db.add_column(table, "project", "TEXT")
         self.outbox = Outbox(db, bus, domain="agents")
         self.provider = provider or build_provider(cfg.provider)
+        self._count_spending()
         self.links = links or Connections(cfg)
         self.methods = Register(self.history if cfg.sigint.url else None)
         self._check_methods()
         self.tools = tools if tools is not None else Toolbox(cfg.neighbors, methods=self.methods)
         self.projects = Projects(self)
         self._tasks: list[asyncio.Task[None]] = []
+
+    def _count_spending(self) -> None:
+        """Have the provider count what it spends. With a limit, one that can't be held to it doesn't start."""
+        model: Any = self.provider
+        if hasattr(model, "spending"):
+            model.spending = Spending(self.db, self.cfg.spending)
+            if self.cfg.spending and model.most(0) is None:
+                raise ValueError(f"spending.monthly needs the price of {model.model}: add it to spending.prices")
+            if self.cfg.spending and model.most(0) > self.cfg.spending.monthly * 1e6:
+                raise ValueError(f"spending.monthly is less than one question may cost, ${model.most(0) / 1e6:.2f}. "
+                                 "Raise it, or lower provider.max_tokens")  # fmt: skip
+            if not self.cfg.spending:
+                log.warning("nothing limits what the model may cost: set spending.monthly")
+            if model.most(0) is None:
+                log.warning("the price of %s isn't known, so its cost isn't counted: add it to spending.prices", model.model)
+        elif self.cfg.spending and not isinstance(model, EchoProvider):
+            raise ValueError(f"the provider {model.name} doesn't count what it spends, so spending.monthly can't hold")
+
+    def may_ask(self) -> bool:
+        """Whether the model may be asked anything now. What Seer drafts by itself waits until it may."""
+        model: Any = self.provider
+        spending = getattr(model, "spending", None)
+        return spending is None or not spending.closed(now(), model.most(0) or 0)
+
+    def spending(self) -> dict[str, Any] | None:
+        """What the model cost this month, or None when it costs nothing or isn't counted."""
+        model: Any = self.provider
+        spending = getattr(model, "spending", None)
+        return spending.info(model.most(0) or 0) if spending is not None else None
 
     async def start(self) -> None:
         self._tasks.append(asyncio.create_task(self.connect(), name="seer-connect"))
@@ -100,6 +131,8 @@ class SeerService:
         self.outbox.start()
 
     async def stop(self) -> None:
+        if spending := getattr(self.provider, "spending", None):
+            spending.stopping = True
         for t in self._tasks:
             t.cancel()
         for t in self._tasks:
@@ -113,7 +146,8 @@ class SeerService:
     def info(self) -> dict[str, Any]:
         pages = self.pages.all(10_000)
         return {"site": self.cfg.site, "relay": self.cfg.relay.enabled, "connected": self.bus.connected,
-                "provider": self.provider.name, "lessons": len(self.knowledge.all(10_000)),
+                "provider": self.provider.name, "model": getattr(self.provider, "model", None),
+                "spending": self.spending(), "lessons": len(self.knowledge.all(10_000)),
                 "methods": len(self.methods.all()), "lesson_drafts": self.lesson_drafts.waiting(),
                 "pages": len(pages), "pages_in_doubt": sum(1 for p in pages if any(s.doubts for s in p.statements)),
                 "knowledge_drafts": self.pages.waiting(),
@@ -285,7 +319,12 @@ class SeerService:
                                  + (f" (in doubt: {'; '.join(s.doubts.values())})" if s.doubts else "") for p, s in known)
         place = await self.projects.of(list(entities or []), case_id, project)
         tools = self.tools.offering(self.methods_of(place)) if self.cfg.methods and self.tools.methods else self.tools
-        reply = await self.provider.answer(question, lessons, ctx, tools=tools or None)
+        try:
+            reply = await self.provider.answer(question, lessons, ctx, tools=tools or None)
+        except CannotFill as e:  # what Seer has learned still helps
+            reply = await EchoProvider().answer(question, lessons, ctx)
+            reply.text = f"Seer couldn't ask its model: {e}.\n\n{reply.text}"
+            reply.usage, reply.steps = e.usage, e.steps
         place = place or await self.projects.of(list(entities or []), case_id, project)
         ans = Answer(id=f"ans_{new_id()}", question=question, text=reply.text, lessons=reply.cited,
                      recalled=[{"id": x.id, "title": x.title, "why": x.why, "applies": x.applies} for x in lessons],

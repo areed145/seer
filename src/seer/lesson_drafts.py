@@ -25,7 +25,7 @@ from .config import PRIORITIES
 from .db import dumps, iso, loads, now
 from .investigate import HIDDEN, PieceAway, look, table, tidy, told, when
 from .models import Evidence, Lesson, LessonDraft
-from .providers import CannotFill
+from .providers import CannotFill, SpendingLimit
 from .recall import context_alarm
 from .settings import parse_duration
 
@@ -294,6 +294,7 @@ class LessonDrafter:
         self.who = svc.me
         self.failed: dict[str, int] = {}
         self.skipped: set[str] = set()
+        self.after = now()
 
     def due(self, c: dict[str, Any]) -> bool:
         closed, rank = when(c.get("closed")), c.get("priority")
@@ -309,6 +310,8 @@ class LessonDrafter:
 
     def left(self) -> int:
         """How many more may be asked about this hour: each is a question to the model."""
+        if now() < self.after or not self.svc.may_ask():
+            return 0
         since = iso(now() - timedelta(hours=1))
         row = self.svc.db.one("SELECT COUNT(*) AS n FROM seer_lesson_drafts WHERE at >= ? AND asked_by = ?", (since, self.who))
         return max(0, self.cfg.hourly - (int(row["n"]) if row else 0))
@@ -329,6 +332,9 @@ class LessonDrafter:
                 self.skipped.add(c["id"])
             except PieceAway as e:
                 log.warning("%s; trying again", e)
+                break
+            except SpendingLimit:  # not the case's fault, and gathering its facts again and again is no use
+                self.after = now() + timedelta(hours=1)
                 break
             except Exception as e:  # one case must not keep Seer from the others
                 self.failed[c["id"]] = self.failed.get(c["id"], 0) + 1

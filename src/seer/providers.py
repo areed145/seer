@@ -12,11 +12,16 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
+from .db import dumps
 from .models import RecalledLesson
 from .plugins import load
 
 if TYPE_CHECKING:
     from .neighbors import Toolbox
+    from .spending import Spending
+
+RETRIES = 2  # of a request that the model was too busy for, or that never reached it
+LONGEST = 21_000  # tokens in an answer: for more, the SDK wants it streamed
 
 SYSTEM = """You are Seer, the reasoning layer of an operations center that runs equipment at homes and industrial
 sites. You answer questions from the people and services that run it. You are given lessons that were learned
@@ -66,19 +71,39 @@ class Filled:
 
 
 class CannotFill(Exception):
-    """The provider has no model that fills in forms, or the model gave nothing that can be used."""
+    """The model can't be asked, or gave nothing of use. ``steps`` and ``usage`` are of an answer's turns before that."""
+
+    def __init__(self, why: str) -> None:
+        super().__init__(why)
+        self.steps: list[dict[str, Any]] = []
+        self.usage: dict[str, Any] = {}
+
+
+class SpendingLimit(CannotFill):
+    """The request wasn't sent, because the month could end up costing more than it may."""
 
 
 class Provider(Protocol):
     """A model behind Seer's answers. ``tools`` is the neighbors' MCP tools; a provider may ignore it.
 
     One that drafts too has ``async fill(task, text, schema) -> Filled``: ``text`` turned into JSON that fits ``schema``, as
-    ``task`` says. Without it Seer answers and doesn't draft."""
+    ``task`` says. Without it Seer answers and doesn't draft.
+
+    One that costs money has ``spending``, which Seer sets to a :class:`~.spending.Spending` to count each request with, and
+    ``most(request)``, the most that a request of so many bytes can cost. Without them Seer won't start with a spending limit."""
 
     name: str
 
     async def answer(self, question: str, lessons: list[RecalledLesson], context: dict[str, Any], *,
                      tools: Toolbox | None = None) -> Reply: ...
+
+
+def _wait(e: Any, tried: int) -> float:
+    """Seconds before a request that the model was too busy for is sent again."""
+    try:
+        return min(20.0, max(0.0, float(e.response.headers["retry-after"])))
+    except (AttributeError, KeyError, ValueError):
+        return float(2**tried)
 
 
 def cited_ids(text: str, lessons: list[RecalledLesson]) -> list[str]:
@@ -131,6 +156,9 @@ class AnthropicProvider:
 
     def __init__(self, model: str = "claude-opus-5-5", effort: str = "high", max_tokens: int = 16000,
                  fallbacks: bool = True, max_steps: int = 12, client: Any = None) -> None:
+        if max_tokens > LONGEST:
+            raise ValueError(f"provider.max_tokens can be {LONGEST} at most")
+        self.spending: Spending | None = None  # Seer sets it, and then every request is counted
         self.model = model
         self.effort = effort
         self.max_tokens = max_tokens
@@ -140,10 +168,73 @@ class AnthropicProvider:
 
     def _get_client(self) -> Any:
         if self._client is None:
-            from anthropic import AsyncAnthropic
+            from anthropic import AnthropicError, AsyncAnthropic
 
-            self._client = AsyncAnthropic()
+            try:
+                self._client = AsyncAnthropic(max_retries=0)  # one that the SDK sends again by itself wouldn't be counted
+            except AnthropicError as e:  # it reads the sign-in here
+                raise CannotFill(f"the model can't be asked: {e}") from e
         return self._client
+
+    def most(self, request: int) -> int | None:
+        """The most a request of so many bytes can cost. A declined one is tried once more, on another model of the same kind, and
+        both are charged for."""
+        assert self.spending is not None
+        kind = re.match(r"claude-[a-z]+", self.model)
+        alike = [m for m in self.spending.prices if kind and m.startswith(kind[0] + "-")]
+        dearest = max(alike, key=lambda m: self.spending.most([m], request, self.max_tokens) or 0, default=self.model)  # type: ignore[union-attr]
+        return self.spending.most([self.model, *([dearest] if self.fallbacks else [])], request, self.max_tokens)
+
+    async def _send(self, kw: dict[str, Any], usage: dict[str, Any]) -> Any:
+        """Every request to the model goes through here, to be counted and held to the limit. Adds what it used to ``usage``."""
+        from anthropic import AnthropicError, APIConnectionError, APIError, APIStatusError
+
+        from .spending import used
+
+        client, tried = self._get_client(), 0
+        kw = kw | {"inference_geo": "global"}  # a workspace can choose another by itself, at a higher price
+        while True:
+            # Thinking comes back sealed, and is read again at its full length.
+            size = len(dumps(kw).encode()) + usage["output_tokens"]
+            i = self.spending.ask(self.model, self.most(size)) if self.spending else ""
+            sent = True
+            try:
+                msg = await client.beta.messages.create(**kw)
+            except APIStatusError as e:
+                sent = e.status_code >= 500 and e.status_code != 529
+                if e.status_code not in (429, 529) or tried >= RETRIES:
+                    raise CannotFill(f"the model can't be reached: {e.message}") from e
+                tried += 1
+                wait = _wait(e, tried)
+            except APIConnectionError as e:
+                sent = type(e.__cause__).__name__ not in ("ConnectError", "ConnectTimeout", "PoolTimeout", "ProxyError")
+                if sent or tried >= RETRIES:
+                    raise CannotFill(f"the model can't be reached: {e.message}") from e
+                tried += 1
+                wait = _wait(e, tried)
+            except APIError as e:
+                raise CannotFill(f"the model can't be reached: {e.message}") from e
+            except AnthropicError as e:  # a sign-in that ran out, for one
+                sent = False
+                raise CannotFill(f"the model can't be asked: {e}") from e
+            except TypeError as e:  # what the SDK raises without a key or a sign-in
+                sent = False
+                if "authentication" not in str(e):
+                    raise
+                raise CannotFill("Seer has no key for its model") from e
+            else:
+                spent = used(msg)
+                usage["input_tokens"] += msg.usage.input_tokens
+                usage["output_tokens"] += msg.usage.output_tokens
+                if self.spending:
+                    cost = self.spending.answered(i, spent)
+                    usage["usd"] = None if cost is None or usage.get("usd", 0) is None else round(usage.get("usd", 0) + cost, 6)
+                i = ""
+                return msg
+            finally:
+                if self.spending and i:
+                    (self.spending.unanswered if sent else self.spending.not_sent)(i)
+            await asyncio.sleep(wait)
 
     async def answer(self, question: str, lessons: list[RecalledLesson], context: dict[str, Any], *,
                      tools: Toolbox | None = None) -> Reply:
@@ -164,15 +255,16 @@ class AnthropicProvider:
             kw |= {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
         messages: list[dict[str, Any]] = [{"role": "user", "content": prompt(question, lessons, context)}]
         steps: list[dict[str, Any]] = []
-        usage = {"input_tokens": 0, "output_tokens": 0}
-        client = self._get_client()
+        usage: dict[str, Any] = {"input_tokens": 0, "output_tokens": 0}
         turn = 0
         while True:
             last = turn >= self.max_steps
             extra = {"tool_choice": {"type": "none"}} if last and specs else {}
-            msg = await client.beta.messages.create(**kw, **extra, messages=list(messages))
-            usage["input_tokens"] += msg.usage.input_tokens
-            usage["output_tokens"] += msg.usage.output_tokens
+            try:
+                msg = await self._send({**kw, **extra, "messages": list(messages)}, usage)
+            except CannotFill as e:
+                e.steps, e.usage = steps, usage | {"turns": turn}
+                raise
             if msg.stop_reason == "refusal":
                 return Reply("Seer could not answer this question.", msg.model, [], usage | {"stop_reason": "refusal"},
                              steps)
@@ -197,20 +289,12 @@ class AnthropicProvider:
             turn += 1
 
     async def fill(self, task: str, text: str, schema: dict[str, Any]) -> Filled:
-        from anthropic import APIError
-
         kw: dict[str, Any] = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"} if self.fallbacks else {}
-        try:
-            msg = await self._get_client().beta.messages.create(
-                model=self.model, max_tokens=self.max_tokens, system=task, thinking={"type": "adaptive"},
-                output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": schema}},
-                messages=[{"role": "user", "content": text}], **kw)
-        except APIError as e:
-            raise CannotFill(f"the model can't be reached: {e.message}") from e
-        except TypeError as e:  # what the SDK raises without a key or a sign-in
-            if "authentication" not in str(e):
-                raise
-            raise CannotFill("Seer has no key for its model") from e
+        kw |= {"model": self.model, "max_tokens": self.max_tokens, "system": task, "thinking": {"type": "adaptive"},
+               "output_config": {"effort": self.effort, "format": {"type": "json_schema", "schema": schema}},
+               "messages": [{"role": "user", "content": text}]}
+        usage: dict[str, Any] = {"input_tokens": 0, "output_tokens": 0}
+        msg = await self._send(kw, usage)
         if msg.stop_reason != "end_turn":  # refused, cut off, or it never fit the form
             raise CannotFill(f"the model gave nothing to use ({msg.stop_reason})")
         texts = [b.text for b in msg.content if getattr(b, "type", "") == "text"]
@@ -220,7 +304,7 @@ class AnthropicProvider:
             raise CannotFill("the model gave nothing to use") from e
         if not isinstance(data, dict):
             raise CannotFill("the model gave nothing to use")
-        return Filled(data, msg.model, {"input_tokens": msg.usage.input_tokens, "output_tokens": msg.usage.output_tokens})
+        return Filled(data, msg.model, usage)
 
 
 async def fill(provider: Provider, task: str, text: str, schema: dict[str, Any]) -> Filled:

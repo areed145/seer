@@ -9,6 +9,9 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 - The options on a case, compared by what each costs (areed145/relay#635): the method `compare_options`, and `GET /cases/{id}/options`, the MCP tool
   `options_for_case` and `seer options`, which put a case's loss and its step's estimates from Dispatch through it. No model is asked. It needs a Dispatch whose
   steps have `estimates`.
+- A monthly limit on what the model may cost (#75). `spending.monthly` in the config, in dollars: before each request Seer sets aside the most it could cost, and
+  doesn't send one that could go past the limit. Then questions get the lessons that apply, investigations keep their facts, and what Seer drafts by itself
+  waits for the next month. `GET /api/info` and the console say what is spent and left, and an answer's `usage` has `usd`.
 - Each project is offered only its own methods and the general ones (#73). `methods` in the config says which installed packages a project uses and which of
   Seer's own it leaves out. `GET /methods`, `POST /methods/{name}`, `list_methods`, `run_method` and `seer method` take a project.
 - Six more methods (areed145/relay#514): `against_baseline` (a fouled filter or cooler, or a house's energy, at the same conditions), `before_and_after`,
@@ -33,6 +36,8 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Fixed
 
+- A question asked while the model can't be reached is answered with the lessons that apply and says why (#75). It was an error, and a Dispatch step sent to Seer
+  stayed claimed.
 - A method that finds no readings of a tag says that the tag may need its site in front (areed145/relay#638).
 - A method can use a tag that reports only changes and said nothing in the time asked for (#79): it gets the last value before that, at its own time. It was refused
   as having no readings.
@@ -48,6 +53,7 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Changed
 
+- The roadmap page leaves what runs at the lake to Relay's roadmap, which keeps it for every piece (areed145/relay#653).
 - Where a lesson came from is its `origin`, no longer its `source`, which on a message is who sent it (#43). A store is brought up to date
   when Seer starts. Callers may still send `source`, and lessons and `agents.lesson.added` have both for now. That kind has a version 2:
   register `examples/kinds/agents.yaml` at the hub before Seer sends it.

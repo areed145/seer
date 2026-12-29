@@ -39,6 +39,39 @@ see [Tools over the other pieces](tools.md). `max_steps` (default 12) caps the t
 
 A provider type is a plug-in under `seer.providers`; see [Add a provider](../how-to/add-a-provider.md).
 
+When the model can't be asked, the answer says why and lists the lessons that apply, as `echo` does.
+
+## What the model may cost
+
+Every request to a paid model is counted, and [`spending.monthly`](../reference/configuration.md) is the most a calendar month may cost, in dollars. The limit
+is for everything Seer asks: questions with each of their tool turns, investigations, and drafts of alarms, processes, lessons and knowledge.
+
+Before a request goes out, Seer sets aside the most it could cost: every byte of it as a token at the dearest price for input, an answer of the full
+`max_tokens`, and all of that twice when a declined request may be tried on a fallback model. If that could take the month past the limit, the request isn't sent.
+When the answer comes, what it did cost takes the place of the most, by the model that ran and the kind of token.
+
+- **No answer came.** A request that timed out, was given up on or met a server error keeps the most, because nobody can say whether it was charged for. After three
+  of those in an hour, or five in a day, Seer waits until the first is that long ago, so that a bad day at the provider doesn't use up the month. One that never
+  reached the provider costs nothing.
+- **Several at once, or a restart.** The sum is in Seer's database, and each request is written there before it is sent.
+- **A price that isn't known.** Seer has the prices of the current Claude Sonnet, Opus and Haiku models. With a limit, it doesn't start on a model whose price it doesn't know until
+  `spending.prices` gives it.
+
+Because Seer sets aside the most, it stops a little early: with Sonnet and the default `max_tokens`, when about 40 cents are left.
+
+When the limit is reached, until the first of the next month in UTC:
+
+| What | Does |
+|---|---|
+| A question, and a Dispatch step sent to Seer | Says why, and lists the lessons that apply |
+| An investigation | Keeps its facts, with a note that nobody weighed them and why |
+| Drafts of lessons and knowledge that Seer makes by itself | Wait. A case that closed longer ago than `draft_lessons.within` is then left alone |
+| A draft that a person asks for | Is refused, and says why |
+
+`GET /api/info` and the console say what the month has cost and what is left, and each answer's `usage.usd` what it cost. Seer's prices are Anthropic's
+list prices, without tax. Haiku counts at its price for long prompts, and a declined request always counts, though not every one is charged for. A request under way as
+the month turns counts in both months.
+
 ## One project at a time
 
 One Seer can answer for several projects: a project is a namespace in Lattice and the sites whose things are in it. Each answer, lesson

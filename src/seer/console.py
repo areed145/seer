@@ -336,6 +336,9 @@ def attention(info: Row) -> list[tuple[str, Text]]:
     if info.get("relay") and not info.get("connected"):
         out.append(("", Text("not connected to Relay: nobody hears about answers and lessons", style=BAD)))
     out += [("", Text(f"{name} can't be reached: {why}", style=BAD)) for name, why in (info.get("unreachable") or {}).items()]
+    if (money := info.get("spending")) and money.get("reached"):
+        says = f"this month's ${money['limit']:,.2f} for the model is used up: it isn't asked until {str(money['again'])[:10]}"
+        out.append(("", Text(says, style=WARN)))
     if n := info.get("lesson_drafts"):
         out.append(("drafts", Text(f"{many(n, 'draft of a lesson waits', 'drafts of lessons wait')} for you", style=WARN)))
     if n := info.get("knowledge_drafts"):
@@ -379,7 +382,7 @@ def home_view(width: int, info: Row, rows: dict[str, list[Row]], lists: list[tup
                     said.truncate(max(20, width - (16 if width < NARROW else 56)), overflow="ellipsis")
             t.add_row(*cells)
         out.append(t)
-    model = str(info["provider"])
+    model = str(info.get("model") or info["provider"])
     facts: list[tuple[str, RenderableType]] = [
         ("answers from", f"{model}: lists the lessons that match, with no model" if model == "echo" else model),
         ("lessons", f"{info['lessons']:,}"),
@@ -387,6 +390,9 @@ def home_view(width: int, info: Row, rows: dict[str, list[Row]], lists: list[tup
         ("reads from", ", ".join(info.get("neighbors") or []) or "its lessons only"),
         ("Relay", ("connected" if info.get("connected") else "not connected") if info.get("relay") else "off"),
     ]
+    if money := info.get("spending"):
+        most = f" of ${money['limit']:,.2f}" if money["limit"] is not None else ", with no limit"
+        facts.insert(1, ("this month", f"${money['spent']:,.2f}{most}"))
     if info.get("unsent_events"):
         facts.append(("unsent events", str(info["unsent_events"])))
     return Group(*out, Text(""), heading("This Seer"), grid(*facts))
