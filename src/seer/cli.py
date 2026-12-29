@@ -154,7 +154,8 @@ def _options(cfg: Config, a: argparse.Namespace) -> None:
         return
     print(c.title)
     for o in c.options:
-        total = "not compared" if o.expected is None else f"{o.expected:,.0f} (from {o.low:,.0f} to {o.high:,.0f})"
+        why = f"not safe now: {o.unsafe[0]['why']}" if o.unsafe else "not compared"
+        total = why if o.expected is None else f"{o.expected:,.0f} (from {o.low:,.0f} to {o.high:,.0f})"
         print(f"  {o.name}: {total}")
     print(c.result.says)
 
