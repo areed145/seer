@@ -32,9 +32,9 @@ class ComparedOption(BaseModel):
     hours: float | None = Field(None, description="Expected hours until nothing more is lost")
     cheapest: bool = False
     unsafe: list[dict[str, Any]] = Field(
-        default_factory=list, description="The alarms that make it unsafe now, as Dispatch says them, with why. Then it has no total"
+        default_factory=list, description="The alarms that make it unsafe now, with why, as Dispatch says. Then it has no total"
     )
-    falls_back_on: str | None = Field(None, description="The unsafe option that follows when it fails. Then it has no total either")
+    falls_back_on: str | None = Field(None, description="The unsafe option that follows when it fails. It has no total either")
 
 
 class Comparison(BaseModel):
@@ -89,6 +89,7 @@ async def compare(case: dict[str, Any], methods: Register) -> Comparison:
     best = result.detail.get("cheapest")
     risk = f"But mind: {estimates[best]['risk']}." if best and estimates[best].get("risk") else ""
     warned = [f"Not {o} now: {x['title']}. {x['why']}." for o, xs in unsafe.items() for x in xs[:1]]
+    warned += [f"No price for {o}: when it fails, {then} follows, and that isn't safe now." for o, then in behind.items()]
     result = result.model_copy(update={"says": " ".join(filter(None, [*warned, result.says, risk]))})  # safety comes before money
     found = {r["option"]: r for r in result.detail.get("options") or []}
     keys = ("spent", "lost", "expected", "low", "high", "hours")
