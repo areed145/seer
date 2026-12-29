@@ -389,6 +389,13 @@ async def test_a_model_is_offered_only_its_projects_methods(monkeypatch: pytest.
     assert ("decline" in attic, "choke" in attic) == (True, False)
 
 
+async def test_a_project_can_do_without_one_method_of_a_package_it_has(monkeypatch: pytest.MonkeyPatch) -> None:
+    svc, _ = scoped(monkeypatch)
+    svc.cfg.methods["field"].without = ["choke", "spares"]
+    names = {m.name for m in svc.methods_of("field").all()}
+    assert "decline" in names and not {"choke", "spares"} & names
+
+
 async def test_whose_it_is_unknown_gets_what_all_have(monkeypatch: pytest.MonkeyPatch) -> None:
     svc, _ = scoped(monkeypatch)
     names = {m.name for m in svc.methods_of(None).all()}

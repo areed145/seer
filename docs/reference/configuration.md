@@ -59,7 +59,7 @@ With `monthly`, Seer doesn't start on a model whose price it doesn't know, on a 
 `provider.max_tokens` can be 21000 at most.
 
 `methods` says which [calculations](../explanation/methods.md#what-each-project-is-offered) each project is offered. `packages` are installed packages whose methods it
-gets, and `without` those of Seer's own that make no sense there. A project that isn't named has Seer's own. Leave `methods` out and every project is offered
+gets, and `without` the methods that make no sense there, of Seer's own or of those packages. A project that isn't named has Seer's own. Leave `methods` out and every project is offered
 everything that is installed.
 
 `draft_knowledge` turns on [drafting what is known](../explanation/knowledge.md) about a thing, and needs a provider with a model. `every` is how often

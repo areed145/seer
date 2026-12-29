@@ -214,7 +214,7 @@ class SeerService:
                 raise LookupError(f"Dispatch has no case {case_id!r}")
             case: dict[str, Any] = r.raise_for_status().json()
         except (httpx.HTTPError, ValueError) as e:
-            raise PieceAway(f"Dispatch didn't answer: {e}") from e
+            raise PieceAway(f"Dispatch didn't answer: {str(e) or type(e).__name__}") from e
         return case
 
     async def names(self, entities: list[str]) -> list[str]:
@@ -248,7 +248,7 @@ class SeerService:
                 raise ValueError(f"Sigint can't read that: {r.json().get('detail')}")
             got = r.raise_for_status().json()
         except httpx.HTTPError as e:
-            raise PieceAway(f"Sigint didn't answer: {e}") from e
+            raise PieceAway(f"Sigint didn't answer: {str(e) or type(e).__name__}") from e
         if got.get("note"):
             raise PieceAway(f"Sigint has no readings to give: {got['note']}")
         out = {t["tag"]: [Reading(at=d[0], value=d[3]) for d in t["drawn"]] for t in got["tags"]}
@@ -273,7 +273,7 @@ class SeerService:
             return self.methods
         packages = set(by[project].packages) if project in by else set()
         without = {n for k, its in by.items() for n in its.without if project is None or k == project}
-        return self.methods.only(lambda m: m.package in packages if m.package else m.name not in without)
+        return self.methods.only(lambda m: m.name not in without and (not m.package or m.package in packages))
 
     async def methods_listed(self, project: str | None = None) -> list[dict[str, Any]]:
         """Those a project is offered, or all of them. ``projects`` says who is offered each."""
