@@ -20,7 +20,7 @@ provider: {type: anthropic, model: claude-opus-5-5, effort: high, max_tokens: 16
 spending: {monthly: 9}                   # the most the model may cost in a calendar month, in dollars; no limit without it
 private: {people: ["Ann Lee", blee], words: ["Old Mill"]}   # who and what a model is never told, beside what Seer finds by itself
 lessons_per_answer: 5
-dispatch: {url: "http://dispatch.local:8100", token: "${DISPATCH_TOKEN}", agent: seer, poll: 15s, learn: true}   # learn: remember the lesson of each retrospective
+dispatch: {url: "http://dispatch.local:8100", token: "${DISPATCH_TOKEN}", agent: seer, poll: 15s, recheck: 5m, learn: true}   # poll: how often to look while Dispatch's events aren't heard on Relay; recheck: while they are; learn: remember the lesson of each retrospective
 lattice: {url: "http://lattice.local:8095", namespace: home, token: "${LATTICE_TOKEN}", timeout: 5}   # optional: pick lessons by what connects to what. A thing this namespace lacks is looked for in the others the token can read
 sigint: {url: "http://sigint.local:8000", token: "${SEER_SIGINT_TOKEN}", timeout: 30}   # optional: draft alarms (needs lattice too), and read the tags that methods are given
 helm: {url: "http://helm.local:8102", token: "${SEER_HELM_TOKEN}"}               # optional: which commands came before a case

@@ -25,6 +25,7 @@ from .config import PRIORITIES
 from .db import dumps, iso, loads, now
 from .investigate import HIDDEN, PieceAway, look, table, tidy, told, when
 from .models import Evidence, Lesson, LessonDraft
+from .news import CLOSED
 from .providers import CannotFill, SpendingLimit
 from .recall import context_alarm
 from .settings import parse_duration
@@ -291,7 +292,8 @@ class LessonDrafter:
             raise ValueError("draft_lessons needs dispatch.url")
         self.svc, self.cfg = svc, cfg
         self.within = parse_duration(cfg.within)
-        self.every = parse_duration(svc.cfg.dispatch.poll).total_seconds()
+        self.bell = svc.news.bell(CLOSED)
+        self.more = False  # whether the last look left something undone
         self.who = svc.me
         self.failed: dict[str, int] = {}
         self.skipped: set[str] = set()
@@ -339,6 +341,7 @@ class LessonDrafter:
                 said = "the model took too long" if isinstance(e, TimeoutError) else str(e)
                 log.warning("no lesson drafted from %s, %d of %d times: %s", c["id"], self.failed[c["id"]], TRIES, said,
                             exc_info=not isinstance(e, (CannotFill, TimeoutError)))  # fmt: skip
+        self.more = len(out) < len(rows)
         return out
 
     async def run(self) -> None:
@@ -346,8 +349,9 @@ class LessonDrafter:
             log.warning("draft_lessons is on, but the provider (%s) has no model that can draft", self.svc.provider.name)
             return
         while True:
+            self.more = True  # unless it gets to the end
             try:
                 await self.once()
             except (httpx.HTTPError, ValueError, KeyError) as e:
                 log.warning("asking Dispatch for closed cases failed; trying again: %s", e)
-            await asyncio.sleep(self.every)
+            await self.bell.wait(self.more)

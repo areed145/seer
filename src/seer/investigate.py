@@ -26,6 +26,7 @@ from relay import new_id
 from .config import PRIORITIES, InvestigateConfig
 from .db import iso, now, parse_time
 from .models import Evidence, Hypothesis, Investigation
+from .news import CASES
 from .providers import CannotFill, Filled
 from .recall import Around, began, context_alarm, context_root, recall
 from .settings import parse_duration
@@ -535,7 +536,8 @@ class Investigator:
             raise ValueError("investigate needs dispatch.url")
         self.svc, self.cfg = svc, cfg
         self.within = parse_duration(cfg.within)
-        self.every = parse_duration(svc.cfg.dispatch.poll).total_seconds()
+        self.bell = svc.news.bell(CASES)
+        self.more = False  # whether the last look left something undone
         self.who = f"agent:{svc.cfg.dispatch.agent}"
         self.failed: dict[str, int] = {}
         self.weighing: set[asyncio.Task[None]] = set()
@@ -566,6 +568,7 @@ class Investigator:
         if len(rows) > left:
             log.warning("%d cases wait to be looked into, and %d may be started this hour", len(rows), left)
         done = await asyncio.gather(*(self.one(c["id"]) for c in rows[: min(left, AT_ONCE)]))
+        self.more = len([i for i in done if i]) < len(rows)
         return [i for i in done if i]
 
     async def one(self, case_id: str) -> str | None:
@@ -597,11 +600,12 @@ class Investigator:
     async def run(self) -> None:
         try:
             while True:
+                self.more = True  # unless it gets to the end
                 try:
                     await self.once()
                 except Exception as e:
                     log.warning("asking Dispatch for new cases failed; trying again: %s", e)
-                await asyncio.sleep(self.every)
+                await self.bell.wait(self.more)
         finally:
             for t in self.weighing:
                 t.cancel()

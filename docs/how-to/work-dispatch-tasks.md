@@ -30,6 +30,6 @@ seer -c seer.yaml serve     # the API and consoles, and the worker
 seer -c seer.yaml worker    # or only the worker
 ```
 
-Every `poll`, Seer reads `GET /work?for=agent:seer`, claims each task, answers and completes it with
+When Dispatch says on Relay that there is a task, and every `recheck` (5 minutes) in case it missed that, Seer reads `GET /work?for=agent:seer`, claims each task, answers and completes it with
 `{"answer": ..., "answer_id": ..., "lessons": [...]}`. If Dispatch refuses the result because it doesn't fit the
 step's form, Seer releases the task for a person. See [Agent steps in Dispatch](../explanation/dispatch.md).

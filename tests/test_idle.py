@@ -11,8 +11,10 @@ from typing import Any
 import httpx
 import pytest
 
+from seer.bus import MemoryBus
 from seer.config import Config
 from seer.neighbors import Neighbor, Toolbox
+from seer.news import News
 from seer.recall import Connections
 from seer.settings import KEPT
 from seer.worker import DispatchWorker
@@ -43,7 +45,7 @@ async def test_an_idle_connection_goes_before_the_piece_hangs_up(name: str, monk
     monkeypatch.setattr(f"seer.{name}.KEPT", httpx.Limits(keepalive_expiry=0.1))
     async with piece() as (url, opened):
         cfg = Config.model_validate({"dispatch": {"url": url}})
-        svc: Any = SimpleNamespace(cfg=cfg)
+        svc: Any = SimpleNamespace(cfg=cfg, news=News(MemoryBus("seer", "lake"), cfg.dispatch))
         http = Connections(cfg).client(url, None, 2.0) if name == "recall" else DispatchWorker(svc).http
         try:
             await http.get("/x")

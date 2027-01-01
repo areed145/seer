@@ -50,6 +50,7 @@ class Bus(Protocol):
     async def close(self) -> None: ...
     async def publish(self, kind: str, data: Any, *, entities: list[str], correlation: str | None) -> None: ...
     async def consume(self, pattern: str, durable: str, handler: Handler) -> None: ...
+    async def listen(self, pattern: str, handler: Handler) -> None: ...
 
     @property
     def connected(self) -> bool: ...
@@ -87,6 +88,9 @@ class MemoryBus:
     async def consume(self, pattern: str, durable: str, handler: Handler) -> None:
         self._consumers.append((pattern, handler))
 
+    async def listen(self, pattern: str, handler: Handler) -> None:
+        self._consumers.append((pattern, handler))
+
 
 class RelayBus:
     """A real Relay connection. Consumers are durable, so Seer picks up where it left off after a restart."""
@@ -112,6 +116,10 @@ class RelayBus:
 
     async def consume(self, pattern: str, durable: str, handler: Handler) -> None:
         await self.relay.consume(pattern, durable, handler)
+
+    async def listen(self, pattern: str, handler: Handler) -> None:
+        """What is said from now on, while connected. Nothing is kept for when Seer isn't."""
+        await self.relay.subscribe(pattern, handler)
 
 
 class Outbox:

@@ -1,8 +1,9 @@
 """Remember what people learned from their cases: each retrospective in Dispatch becomes a lesson (areed145/relay#59).
 
-When a big case is over, Dispatch asks whoever worked it what they learned, and keeps what they wrote. Seer reads those every
-``dispatch.poll`` and keeps the lesson of each, about the same entities and tagged with the alarm that opened the case, so that
-:mod:`seer.recall` finds it for the next case like it. No model has a part in it: the words are the person's.
+When a big case is over, Dispatch asks whoever worked it what they learned, and keeps what they wrote. Seer reads those when
+Dispatch says there is one (:mod:`seer.news`) and keeps the lesson of each, about the same entities and tagged with the alarm
+that opened the case, so that :mod:`seer.recall` finds it for the next case like it. No model has a part in it: the words are
+the person's.
 
 One that is written again changes its lesson's words, and leaves the tags and entities a person may have
 added to it. A lesson that a person deleted here stays deleted, unless they write another.
@@ -10,14 +11,13 @@ added to it. A lesson that a person deleted here stays deleted, unless they writ
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 
 import httpx
 
-from .settings import parse_duration
+from .news import RETROSPECTIVES
 
 if TYPE_CHECKING:
     from .service import SeerService
@@ -50,7 +50,7 @@ class Learner:
         if not svc.cfg.dispatch.url:
             raise ValueError("dispatch.url is not set")
         self.svc = svc
-        self.every = parse_duration(svc.cfg.dispatch.poll).total_seconds()
+        self.bell = svc.news.bell(RETROSPECTIVES)
         self.next_all = 0.0
         self.trouble = ""  # the last one said, so that it is logged once
 
@@ -103,4 +103,4 @@ class Learner:
                 if said != self.trouble:
                     log.warning("Seer can't learn from Dispatch's retrospectives, and keeps trying: %s", said)
                 self.trouble = said
-            await asyncio.sleep(self.every)
+            await self.bell.wait(more=bool(self.trouble))
