@@ -6,6 +6,7 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- The console's project picker shows a project's label where there is one, and its name where there isn't (areed145/relay#798). The file is Relay's, the same in every piece.
 - Seer looks for work when Dispatch says on Relay that there is some, in place of every 15 seconds (#94): tasks, cases to look into, closed cases and
   retrospectives. It still looks every `dispatch.recheck` (5 minutes) in case it missed an event. Until it has heard one, and without Relay, `dispatch.poll` works as
   before.
