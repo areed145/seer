@@ -25,7 +25,7 @@ log = logging.getLogger("seer.news")
 
 TASKS = ("work.task.created", "work.task.released", "work.task.handed_off")
 CASES = ("work.case.opened", "work.case.updated")
-CLOSED = ("work.case.closed",)
+CLOSED = ("work.case.closed", "work.retrospective.skipped")  # nobody is writing one, so the case may have a draft
 RETROSPECTIVES = ("work.retrospective.written",)
 
 TOGETHER = 1.0  # seconds to wait for what comes with an event: a flood of cases is one look, not one for each
