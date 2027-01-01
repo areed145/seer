@@ -28,6 +28,7 @@ from .lesson_drafts import LessonDrafter, LessonDrafts
 from .methods import Reading, Register, Result
 from .models import AlarmDraft, Answer, Evidence, Investigation, Lesson, ProcessDraft, RecalledLesson
 from .neighbors import Toolbox
+from .news import News
 from .options import Comparison, compare
 from .pages import KNOWN, PageKeeper, Pages
 from .private import People, VeiledTools
@@ -72,6 +73,7 @@ class SeerService:
         for table in TABLES:
             db.add_column(table, "project", "TEXT")
         self.outbox = Outbox(db, bus, domain="agents")
+        self.news = News(bus, cfg.dispatch)
         self.provider = provider or build_provider(cfg.provider)
         self._count_spending()
         self.links = links or Connections(cfg)
@@ -132,6 +134,8 @@ class SeerService:
     async def connect(self) -> None:
         await self.bus.start()
         self.outbox.start()
+        if self.cfg.dispatch.url:
+            await self.news.listen()
 
     async def stop(self) -> None:
         if spending := getattr(self.provider, "spending", None):

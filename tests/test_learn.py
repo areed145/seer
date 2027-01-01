@@ -13,6 +13,7 @@ from seer.app import create_app
 from seer.bus import MemoryBus
 from seer.db import Database
 from seer.learn import Learner
+from seer.news import Bell
 from seer.recall import Connections
 from seer.service import SeerService
 
@@ -117,13 +118,14 @@ async def test_a_dispatch_without_them_is_said_once(
 ) -> None:
     dispatch.status, naps = 404, 0
 
-    async def sleep(_: float) -> None:
+    async def wait(_: Bell, more: bool) -> None:
         nonlocal naps
+        assert more  # it is tried again soon
         naps += 1
         if naps == 3:
             raise KeyboardInterrupt
 
-    monkeypatch.setattr("seer.learn.asyncio.sleep", sleep)
+    monkeypatch.setattr(Bell, "wait", wait)
     with caplog.at_level(logging.WARNING), pytest.raises(KeyboardInterrupt):
         await Learner(svc).run()
     assert [r.getMessage() for r in caplog.records if r.name == "seer.learn"] == [

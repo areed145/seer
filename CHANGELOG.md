@@ -6,6 +6,9 @@ All notable changes to this project are documented here, in [Keep a Changelog](h
 
 ### Added
 
+- Seer looks for work when Dispatch says on Relay that there is some, in place of every 15 seconds (#94): tasks, cases to look into, closed cases and
+  retrospectives. It still looks every `dispatch.recheck` (5 minutes) in case it missed an event. Until it has heard one, and without Relay, `dispatch.poll` works as
+  before.
 - A model isn't told who somebody is or where a home stands (#88). People go to it as "person 1" and "person 2", and Seer writes the names again in what comes back.
   Street addresses, coordinates, email addresses and phone numbers are left out. `private.people` and `private.words` in the config add to what Seer finds by itself,
   and `private.not_people` takes away.

@@ -1,8 +1,7 @@
 # Looking into each case
 
 With [`investigate`](../reference/configuration.md) set, Seer looks into every case as it opens in Dispatch, without waiting to be
-asked, so that whoever picks it up starts with the facts and a few causes to check. It asks Dispatch for new cases every
-`dispatch.poll`, takes the most urgent first, and looks into each one once. A case whose facts can't be gathered twice is left alone, and never holds
+asked, so that whoever picks it up starts with the facts and a few causes to check. It asks Dispatch for new cases [when Dispatch says there is one](dispatch.md), takes the most urgent first, and looks into each one once. A case whose facts can't be gathered twice is left alone, and never holds
 up the others. A person or an agent can ask for another look with `POST
 /investigations`.
 

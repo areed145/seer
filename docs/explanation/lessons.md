@@ -11,8 +11,8 @@ seer lesson "Boiler pressure drops at 6 am" "The make-up valve sticks when the n
 ## Learning from cases
 
 When a big case is over, Dispatch asks whoever worked it what they learned, and keeps it as a
-[retrospective](https://areed145.github.io/dispatch/explanation/cases/#retrospectives). With `dispatch.url` set, Seer reads those every
-`dispatch.poll` and keeps the lesson of each: the case's title, the person's own words and why it happened, about the case's entities,
+[retrospective](https://areed145.github.io/dispatch/explanation/cases/#retrospectives). With `dispatch.url` set, Seer reads those
+[when Dispatch says there is one](dispatch.md) and keeps the lesson of each: the case's title, the person's own words and why it happened, about the case's entities,
 tagged with the alarm that opened it. No model has a part in it.
 
 A retrospective that is written again changes the title and body of its lesson, not its tags or entities. A lesson you delete here stays deleted. `dispatch.learn: false` turns this off.

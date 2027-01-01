@@ -19,8 +19,15 @@ class DispatchLink(Model):
     url: str | None = None
     token: Secret = None
     agent: str = "seer"
-    poll: str = "15s"
+    poll: str = Field("15s", description="How often to look for work while Dispatch's events aren't heard on Relay")
+    recheck: str = Field("5m", description="How often to look anyway while they are, for one that was missed")
     learn: bool = Field(True, description="Remember the lesson of each retrospective Dispatch keeps")
+
+    @field_validator("poll", "recheck")
+    @classmethod
+    def _duration(cls, v: str) -> str:
+        parse_duration(v)
+        return v
 
 
 class LatticeLink(Model):

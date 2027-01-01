@@ -1,19 +1,19 @@
 """Work Dispatch tasks sent to an agent queue: the "agent step" of a Dispatch process.
 
-Every ``dispatch.poll``, Seer asks Dispatch for ``agent:<name>``'s work, claims each task, reads its case, answers
-the task's question (the task title, with the case's title and data as context), and completes the task with the
-answer. Seer never writes anywhere else in Dispatch, and nothing here acts on equipment.
+When Dispatch says there is a task (:mod:`seer.news`), Seer asks it for ``agent:<name>``'s work, claims each, reads its
+case, answers the task's question (the task title, with the case's title and data as context), and completes the task with
+the answer. Seer never writes anywhere else in Dispatch, and nothing here acts on equipment.
 """
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import TYPE_CHECKING, Any
 
 import httpx
 
-from .settings import KEPT, parse_duration
+from .news import TASKS
+from .settings import KEPT
 
 if TYPE_CHECKING:
     from .service import SeerService
@@ -30,14 +30,16 @@ class DispatchWorker:
         self.me = f"agent:{link.agent}"
         headers = {"Authorization": f"Bearer {link.token}"} if link.token else {}
         self.http = httpx.AsyncClient(base_url=link.url, headers=headers, timeout=30, transport=transport, limits=KEPT)
-        self.every = parse_duration(link.poll).total_seconds()
+        self.bell = svc.news.bell(TASKS)
+        self.more = False  # whether the last look left something undone
 
     async def once(self) -> list[str]:
         """Work every task waiting now. Returns the ids of the tasks completed."""
         r = await self.http.get("/work", params={"for": self.me, "roles": ""})
         r.raise_for_status()
         done: list[str] = []
-        for task in r.json():
+        tasks = r.json()
+        for task in tasks:
             claim = await self.http.post(f"/tasks/{task['id']}/claim", json={"person": self.me})
             if claim.status_code == 409:
                 continue
@@ -56,12 +58,14 @@ class DispatchWorker:
                 await self.http.post(f"/tasks/{task['id']}/release", json={"person": self.me})
                 continue
             done.append(task["id"])
+        self.more = len(done) < len(tasks)
         return done
 
     async def run(self) -> None:
         while True:
+            self.more = True  # unless it gets to the end
             try:
                 await self.once()
             except Exception:
                 log.exception("working Dispatch tasks failed; trying again")
-            await asyncio.sleep(self.every)
+            await self.bell.wait(self.more)
