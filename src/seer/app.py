@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from pydantic import AliasChoices, BaseModel, Field
 
-from . import __version__
+from . import __version__, cards
 from .config import Config
 from .db import Database
 from .drafts import DraftError
@@ -301,6 +301,11 @@ def create_app(cfg: Config, service: SeerService | None = None, *, start: bool =
     async def decline_knowledge(draft_id: str, body: DeclineIn) -> dict[str, Any]:
         """The page stays as it is. 403 for an agent, 409 when the draft isn't waiting."""
         return dict(decided(lambda: svc.pages.decline(draft_id, body.by, body.why).model_dump(mode="json")))
+
+    @app.get("/api/cards", dependencies=g)
+    async def things_cards(entity: str) -> dict[str, Any]:
+        """What to show about one thing, as the cards that every piece offers in one shape: what is known, and the lessons."""
+        return {"cards": cards.about(svc, entity)}
 
     @app.get("/knowledge", dependencies=g)
     async def knowledge(project: Project = None, limit: int = Query(50, ge=1, le=500)) -> list[dict[str, Any]]:

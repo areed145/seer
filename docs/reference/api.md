@@ -19,6 +19,7 @@
 | `GET /knowledge?project=&limit=` | [What is known](../explanation/knowledge.md): a page for each thing, those changed last first |
 | `GET /knowledge/{entity}` | One thing's page: `statements`, each with its `evidence` and `doubts`. 404 when there is none |
 | `GET /knowledge/{entity}/versions` | The page after each change a person made, newest first |
+| `GET /api/cards?entity=` | What to show about one thing, as the [cards](https://areed145.github.io/relay/reference/cards/) that every piece offers in one shape: what is known about it, and the lessons about it |
 | `POST /knowledge/{entity}/statements/{id}/confirm` | `by`, a person who says that a statement in doubt holds; returns the page. 403 for an agent or a service |
 | `POST /drafts/knowledge` | `entity`, `asked_by`; drafts how the thing's page should change, and returns the draft: `changes`, each `add`, `change` or `remove` with a `key`. 409 when there is nothing to go by, 503 without a model |
 | `GET /drafts/knowledge?state=&entity=&project=&limit=` | Drafts, newest first: those `waiting`, or `accepted`, `declined`, `nothing` or `any` |
